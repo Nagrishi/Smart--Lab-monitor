@@ -1,177 +1,115 @@
-
 # Smart Lab Monitor — System Architecture
 
-## 1. Project Overview
+## 1. Current System
 
-The Smart Lab Monitor is an IoT-based aggregate power monitoring and safety alert system for an electronics laboratory.
+Smart Lab Monitor is an ESP32-based laboratory monitoring prototype with a cloud-connected backend and React dashboard.
 
-It monitors electrical parameters, environmental conditions and laboratory occupancy. It provides local safety alerts and remote monitoring with historical data storage.
-
-## 2. Final System Architecture
+Current data path:
 
 ```text
-                  ELECTRONICS LAB
-                         |
-        +----------------+----------------+
-        |                |                |
-      PZEM             DHT22            MQ-2
-        |                |                |
-        +----------------+----------------+
-                         |
-                       LD2410
-                         |
-                         v
-                  ESP32 CONTROLLER
-                         |
-              Sensor Validation
-                         |
-                  Rules Engine
-                         |
-          +--------------+--------------+
-          |              |              |
-         OLED          Buzzer          LEDs
-          |
-          |
-     Local Web Server
-          |
-      Local JSON API
-                         |
-             +-----------+-----------+
-             |                       |
-         HTTPS REST               MQTT over TLS
-             |                       |
-             +-----------+-----------+
-                         |
-                  BACKEND SERVICES
-                         |
-                 Flask REST API
-                         |
-                  MQTT Worker
-                         |
-                Telemetry Service
-                         |
-                         v
-                  PostgreSQL
-                         |
-                  Future Frontend
+DHT11 ─┐
+PZEM ──┤
+mmWave ┤
+MQ-2 ──┘
+   |
+   v
+ESP32 firmware
+   |-- OLED display (SSD1306)
+   |-- Buzzer control
+   |-- Wi-Fi
+   |
+   | HTTP(S) JSON telemetry
+   v
+Flask API (Render)
+   |
+   v
+Supabase PostgreSQL
+   |
+   v
+Flask read APIs
+   |
+   v
+React dashboard
 ```
 
-## 3. Hardware Layer
+The backend also retains SQLite fallback capability for local development or when PostgreSQL configuration is not supplied.
 
-| Component | Function |
+## 2. Hardware Layer
+
+| Component | Current role |
 |---|---|
-| ESP32 | Main controller |
-| PZEM-004T | Voltage, current, power and energy |
-| DHT22 | Temperature and humidity |
-| MQ-2 | Gas/smoke sensing |
-| LD2410 | Human presence detection |
-| SSD1306 OLED | Local status display |
-| Buzzer | Audible safety alert |
-| LEDs | Visual status indication |
+| ESP32-WROOM-32 / ESP32 DevKit | Main controller |
+| DHT11 | Temperature and humidity |
+| PZEM-004T | Electrical measurements |
+| mmWave sensor | Digital presence detection |
+| MQ-2 | Digital gas-threshold indication |
+| SSD1306 OLED | Local display |
+| Buzzer | Audible alert output |
+| LEDs | Board/module status indication as wired |
 
-Note: The current prototype and final hardware configuration must be documented separately. Do not mark a sensor integrated until it has been tested.
+The currently documented prototype uses DHT11, not DHT22. The exact mmWave model should be recorded only after confirming the module label.
 
-## 4. ESP32 Firmware Layer
+## 3. Firmware Layer
 
-The ESP32 performs:
+Firmware is built with PlatformIO and the Arduino framework. It is divided into manager modules for cloud, Wi-Fi, DHT, mmWave, OLED, PZEM, buzzer and MQ-2 functions.
 
-- Sensor data acquisition.
-- Sensor reading validation.
-- Local safety and energy-wastage rules.
-- NORMAL, WARNING and ALERT status calculation.
-- OLED, buzzer and LED control.
-- Local web server and JSON endpoint.
-- HTTPS REST communication.
-- MQTT over TLS communication.
+The main loop:
+- Updates DHT11 on a 2,000 ms interval.
+- Calls mmWave and MQ-2 monitoring continuously.
+- Updates buzzer logic.
+- Maintains Wi-Fi.
+- Calls `cloudManagerUpdate()` continuously; the cloud manager controls its own upload interval.
+- Refreshes OLED every 500 ms.
+- Prints serial status every 2,000 ms.
 
-Local safety logic must continue working even when Wi-Fi, the backend or MQTT broker is unavailable.
+Current cloud upload cadence is approximately 5 seconds. A 1.5-second cadence is a proposed optimization, not yet confirmed as implemented. DHT11 sampling should remain at its supported interval; faster cloud publication can reuse the latest cached reading.
 
-## 5. Communication Layer
+Local monitoring should continue when the network or backend is unavailable.
 
-### HTTPS REST
+## 4. Backend and Database Layer
 
-Initial integration path:
+- Flask receives ESP32 JSON data at `POST /api/sensor`.
+- `GET /api/sensor` returns recent history, newest first.
+- `GET /api/sensor/latest` returns the newest record.
+- `GET /api/health` checks backend/database availability.
+- Supabase PostgreSQL is used for deployed cloud persistence.
+- SQLite fallback remains available in the backend.
 
-ESP32 → Flask API → PostgreSQL
+The frontend communicates with Flask APIs only. It must not connect directly to PostgreSQL.
 
-Purpose:
-- Initial cloud integration.
-- Telemetry submission.
-- API validation and error handling.
+## 5. Frontend Layer
 
-### MQTT over TLS
-
-Final remote telemetry path:
-
-ESP32 → MQTT Broker → MQTT Worker → Telemetry Service → PostgreSQL
-
-Proposed topics:
-
-- smartlab/{device_id}/telemetry
-- smartlab/{device_id}/status
-- smartlab/{device_id}/availability
-
-Use authenticated connections and TLS certificate validation.
-
-Both communication methods must use the same telemetry data contract.
-
-## 6. Backend Layer
-
-The backend uses:
-
-- Flask for REST APIs.
-- MQTT worker for MQTT message consumption.
-- Shared telemetry service for validation and storage.
-- PostgreSQL for cloud data persistence.
-
-The REST API and MQTT worker must use the same validation and database-storage logic.
-
-## 7. Database Layer
-
-PostgreSQL is the selected cloud database.
-
-Initial tables:
-
-- devices
-- telemetry
-- alerts
-
-The existing SQLite database will be retained during development and migration.
-
-## 8. Frontend Layer
-
-Frontend development is deferred.
-
-The future dashboard will retrieve data through backend APIs.
-
-It will display:
-
+The React/Vite dashboard provides:
 - Current sensor readings.
-- Electrical measurements.
-- Occupancy.
-- System status.
-- Historical measurements.
-- Safety alerts.
+- Environmental and electrical monitoring.
+- Presence and MQ-2 gas status.
+- Sensor history and charts.
+- Cloud/API connectivity status.
+- ESP32 freshness/online status inferred from the latest stored timestamp.
 
-The frontend must never connect directly to PostgreSQL.
+Cloud availability and device availability are separate states. An accessible API with old records does not mean the ESP32 is online.
 
-## 9. Reliability and Safety
+## 6. Current vs Future Architecture
 
-- Local alerts must not depend on internet connectivity.
-- Invalid sensor readings must be identified.
-- MQTT reconnect handling must be implemented.
-- REST failures must not stop sensor acquisition.
-- Duplicate MQTT messages must not create duplicate telemetry records.
-- Safety thresholds must be configurable and documented.
+| Capability | Status |
+|---|---|
+| ESP32 Wi-Fi telemetry to Flask | Implemented and demonstrated |
+| Current `/api/sensor` route | Implemented |
+| Render backend deployment | Deployed |
+| Supabase PostgreSQL storage | Integrated in deployed backend |
+| SQLite fallback | Supported |
+| React dashboard | Implemented |
+| MQTT over TLS | Future |
+| Versioned `/api/v1/telemetry` endpoint | Future |
+| Device API-key authentication | Requires verification / future hardening |
+| OTA updates | Future |
+| Local web server / mDNS | Future |
 
-## 10. Implementation Strategy
+## 7. Reliability and Security
 
-1. Finalize architecture and telemetry contract.
-2. Configure PostgreSQL.
-3. Implement backend database services.
-4. Stabilize HTTPS REST.
-5. Implement MQTT over TLS.
-6. Integrate ESP32 communication modules.
-7. Perform reliability and integration tests.
-8. Develop frontend later.
-9. Implement OTA and low-power features.
+- Sensor acquisition and local alert behavior should not block on cloud requests.
+- Network failures must not halt local monitoring.
+- Validate TLS certificates in production firmware.
+- Keep secrets out of source control and frontend bundles.
+- PZEM mains-side wiring requires suitable isolation and qualified installation.
+- MQ-2 digital threshold output must not be represented as ppm concentration.

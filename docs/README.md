@@ -1,242 +1,221 @@
-# Smart Lab Monitor
+# Smart Lab Monitor 🏭
 
-### IoT-Based Aggregate Power Monitoring and Safety Alert System for the Electronics Laboratory
+**An IoT-based laboratory monitoring system using ESP32, Flask, Supabase PostgreSQL and React.**
 
-## 1. Project Overview
+![Platform](https://img.shields.io/badge/Platform-ESP32-blue)
+![Firmware](https://img.shields.io/badge/Firmware-Arduino%20%2F%20PlatformIO-orange)
+![Backend](https://img.shields.io/badge/Backend-Flask-green)
+![Database](https://img.shields.io/badge/Database-Supabase%20PostgreSQL-brightgreen)
+![Frontend](https://img.shields.io/badge/Frontend-React-61DAFB)
+![Status](https://img.shields.io/badge/Status-Under%20Development-yellow)
 
-Smart Lab Monitor is an IoT-based monitoring system designed for electronics laboratories.
+## Overview
 
-It combines electrical power monitoring, environmental sensing, human presence detection, local alert processing, and remote telemetry storage.
+Smart Lab Monitor collects laboratory environmental, electrical, gas-threshold and human-presence readings using an ESP32. Firmware handles local sensor acquisition, OLED updates and buzzer logic. Sensor data is sent over Wi-Fi to a Flask REST API hosted on Render. The backend stores records in Supabase PostgreSQL, and a React dashboard retrieves the data for monitoring and historical visualization.
 
-The system aims to improve energy awareness, detect potentially unsafe environmental conditions, and provide historical monitoring data.
+**Deployed backend:** https://smart-lab-monitor-api.onrender.com  
+**GitHub repository:** https://github.com/Nagrishi/Smart--Lab-monitor
 
-## 2. Key Features
+## Current Features
 
-### Monitoring
-- Aggregate electrical voltage, current, power, and energy monitoring.
-- Temperature and humidity monitoring.
-- Gas/smoke-related sensor monitoring.
-- Human presence detection.
+- DHT11 temperature and humidity acquisition.
+- PZEM-004T electrical measurements (voltage, current, power and energy, subject to sensor availability).
+- mmWave digital presence detection.
+- MQ-2 digital threshold detection (DO pin); analog AO is not connected.
+- SSD1306 OLED with six rotating pages: Home, Environment, Electrical, Energy, Security and MQ-2.
+- Buzzer control and local sensor monitoring.
+- ESP32-to-Flask telemetry over Wi-Fi.
+- Cloud persistence using Supabase PostgreSQL, with SQLite fallback support in the backend.
+- React dashboard with sensor cards, charts, history and separate cloud/device status.
+- Backend health endpoint and latest-reading endpoint.
 
-### Local Processing
-- ESP32-based sensor processing.
-- Local monitoring and alert rules.
-- OLED status display.
-- Buzzer and LED indicators.
-- Local alerts independent of backend availability.
+## System Architecture
 
-### Network and Backend
-- ESP32 Wi-Fi communication.
-- HTTPS REST telemetry transport.
-- MQTT over TLS as an additional planned transport.
-- Flask backend.
-- SQLite prototype storage.
-- PostgreSQL planned for production/cloud storage.
-
-### Future Capabilities
-- Local web interface and mDNS.
-- Historical monitoring dashboard.
-- Alert history.
-- Secure OTA firmware updates.
-- Battery operation and low-power management.
-
-## 3. Hardware
-
-| Component | Purpose |
-|---|---|
-| ESP32 DevKit | Main controller |
-| DHT11 | Current prototype temperature/humidity sensor |
-| DHT22 | Planned final temperature/humidity sensor |
-| PZEM-004T-100A | Electrical measurement |
-| MQ-2 | Gas/smoke sensing |
-| LD2410 | Human presence detection |
-| SSD1306 OLED | Local display |
-| Buzzer | Audible alerts |
-| LEDs | Visual status indication |
-
-Refer to `HARDWARE.md` for interface details and hardware safety requirements.
-
-## 4. System Architecture
-
-```text
-Sensors
-   |
-   v
-ESP32
-   |
-   +---- Local rules engine
-   |         |
-   |         +---- OLED
-   |         +---- Buzzer
-   |         +---- LEDs
-   |
-   +---- HTTPS REST
-   |
-   +---- MQTT over TLS
-             |
-             v
-       Flask Backend
-             |
-       Telemetry Service
-             |
-        Database Layer
-          /       \
-         v         v
-      SQLite   PostgreSQL
-      Current   Planned
-      Prototype Production
-             |
-             v
-       Future Frontend
+```mermaid
+flowchart TD
+    DHT[DHT11] --> ESP[ESP32]
+    PZEM[PZEM-004T] --> ESP
+    MM[mmWave sensor] --> ESP
+    MQ[MQ-2 digital output] --> ESP
+    ESP --> OLED[SSD1306 OLED]
+    ESP --> BUZ[Buzzer]
+    ESP -->|Wi-Fi / HTTP(S)| API[Flask API on Render]
+    API --> DB[(Supabase PostgreSQL)]
+    API --> FALLBACK[(SQLite fallback)]
+    API -->|REST API| WEB[React dashboard]
 ```
 
-The ESP32 handles immediate local monitoring and alerting. Backend and database services support remote monitoring and historical storage.
+## Hardware and GPIO
 
-## 5. Technology Stack
+| Component | ESP32 connection |
+|---|---|
+| DHT11 data | GPIO 16 |
+| OLED SDA | GPIO 21 |
+| OLED SCL | GPIO 22 |
+| mmWave output | GPIO 34 |
+| Buzzer | GPIO 25 |
+| PZEM RX | GPIO 26 |
+| PZEM TX | GPIO 27 |
+| MQ-2 digital output (DO) | GPIO 19 |
+
+OLED I²C address: `0x3C`. Serial monitor baud rate: `115200`.
+
+MQ-2 is currently used through its digital output. Do not interpret this threshold signal as calibrated gas concentration or ppm. The analog output is not currently connected.
+
+## Firmware Timing
+
+The current `main.cpp` schedules:
+- DHT11 acquisition every 2,000 ms.
+- OLED refresh every 500 ms.
+- Serial status output every 2,000 ms.
+- mmWave and MQ-2 digital monitoring during the main loop.
+
+The cloud upload cadence is controlled by `cloudManagerUpdate()` in the cloud manager module, not by the DHT/OLED timers in `main.cpp`. The current configured cloud cadence is approximately 5 seconds. A 1.5-second cadence is a proposed change and is **not yet documented as implemented**.
+
+## Software Stack
 
 | Layer | Technology |
 |---|---|
-| Microcontroller | ESP32 |
-| Firmware framework | Arduino framework |
-| Firmware build system | PlatformIO |
-| Programming languages | C/C++ |
-| Network | Wi-Fi |
-| REST backend | Python Flask |
-| Current database | SQLite |
-| Planned production database | PostgreSQL |
-| Planned messaging | MQTT over TLS |
-| Version control | Git and GitHub |
-| Frontend | Planned |
+| Firmware | C++, Arduino framework, PlatformIO, ESP32 |
+| Backend | Python, Flask, REST API |
+| Cloud database | Supabase PostgreSQL |
+| Local fallback | SQLite |
+| Frontend | React, Vite, JavaScript, CSS |
+| Charts / icons | Recharts, Lucide React |
+| Version control | Git, GitHub |
+| Backend hosting | Render |
 
-## 6. Repository Structure
+## Repository Layout
 
 ```text
-Smart-Lab-Monitor/
-|
-|-- backend/
-|   |-- app.py
-|   |-- .venv/
-|
-|-- database/
-|   |-- database.py
-|   |-- sensor_data.db
-|
-|-- firmware/
-|   |-- platformio.ini
-|   |-- src/
-|       |-- main.cpp
-|       |-- buzzer_manager.cpp
-|       |-- dht_manager.cpp
-|       |-- mmwave_manager.cpp
-|       |-- oled_manager.cpp
-|       |-- pzem_manager.cpp
-|
-|-- docs/
-|   |-- README.md
-|   |-- PRD.md
-|   |-- ARCHITECTURE.md
-|   |-- HARDWARE.md
-|   |-- DATA_FORMAT.md
-|   |-- API.md
-|   |-- DATABASE.md
-|   |-- SETUP.md
-|   |-- ROADMAP.md
-|   |-- STATUS.md
-|   |-- TEST_PLAN.md
-|   |-- TEAM_RESPONSIBILITIES.md
-|
+Smart--Lab-monitor/
+├── backend/
+│   ├── app.py
+│   └── requirements.txt
+├── database/
+│   └── database.py
+├── docs/
+│   ├── API.md
+│   ├── ARCHITECTURE.md
+│   ├── DATA_FORMAT.md
+│   ├── DATABASE.md
+│   ├── HARDWARE.md
+│   ├── PRD.md
+│   ├── ROADMAP.md
+│   ├── SETUP.md
+│   ├── STATUS.md
+│   ├── TEAM_RESPONSIBILITIES.md
+│   └── TEST_PLAN.md
+├── firmware/
+│   ├── include/
+│   ├── lib/
+│   ├── src/
+│   ├── test/
+│   └── platformio.ini
+├── frontend/
+│   ├── public/
+│   ├── src/
+│   ├── package.json
+│   └── vite.config.js
+└── README.md
 ```
 
-This structure represents the documented project layout. Update it when actual project files change.
+Update this tree if the repository layout changes.
 
-## 7. Current Prototype
+## Setup
 
-The demonstrated prototype includes:
-
-- ESP32 controller.
-- DHT-based temperature and humidity sensing.
-- SSD1306 OLED display.
-- Wi-Fi connectivity.
-- Flask backend.
-- HTTP telemetry using `POST /api/sensor`.
-- SQLite database persistence.
-
-The ESP32-to-Flask communication and database persistence have been tested.
-
-## 8. Development Roadmap
-
-1. Documentation and architecture finalization.
-2. Existing firmware and backend review.
-3. Sensor integration and validation.
-4. Local monitoring and alert rules.
-5. REST API stabilization.
-6. PostgreSQL integration.
-7. MQTT over TLS integration.
-8. Frontend development.
-9. Reliability and failure testing.
-10. OTA and low-power improvements.
-
-## 9. Getting Started
-
-### Firmware
-
-Open the `firmware` directory in VS Code with PlatformIO.
-
-Build:
+### 1. Clone
 
 ```bash
+git clone https://github.com/Nagrishi/Smart--Lab-monitor.git
+cd Smart--Lab-monitor
+```
+
+### 2. Firmware
+
+Open `firmware/` in VS Code with PlatformIO installed. Configure private Wi-Fi credentials using the private configuration mechanism already expected by the firmware; do not commit credentials.
+
+```bash
+cd firmware
 pio run
-```
-
-Upload:
-
-```bash
 pio run --target upload
+pio device monitor -b 115200
 ```
 
-### Backend
-
-From the project root:
+### 3. Backend
 
 ```powershell
 cd backend
+python -m venv .venv
 .\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
 python app.py
 ```
 
-The current Flask prototype is configured to run locally on port 5000.
+The local Flask server runs on port `5000` (check the terminal output). The deployed service is hosted at the Render URL above.
 
-### Database
+For cloud database operation, configure `DATABASE_URL` in the backend environment. Never put the database connection string in frontend code or commit it to GitHub.
 
-The current SQLite database is:
+### 4. Frontend
 
-```text
-database/sensor_data.db
+```bash
+cd frontend
+npm install
 ```
 
-SQLite is file-based and does not require a separate database server.
+Create `frontend/.env` for local development or configure the equivalent environment variable in the frontend hosting service:
 
-See `SETUP.md` for the complete development instructions.
+```env
+VITE_API_BASE_URL=https://smart-lab-monitor-api.onrender.com
+```
 
-## 10. Project Documentation
+For a local Flask backend, use `http://127.0.0.1:5000`. Then run:
 
-| Document | Purpose |
-|---|---|
-| PRD.md | Product requirements |
-| ARCHITECTURE.md | System architecture |
-| HARDWARE.md | Hardware and interfaces |
-| DATA_FORMAT.md | Telemetry JSON contract |
-| API.md | Backend API contract |
-| DATABASE.md | Database design |
-| SETUP.md | Development setup |
-| ROADMAP.md | Development phases |
-| STATUS.md | Current implementation status |
-| TEST_PLAN.md | Verification and testing |
-| TEAM_RESPONSIBILITIES.md | Team roles |
+```bash
+npm run dev
+```
 
-## 11. Safety Notes
+## Backend API
 
-- PZEM installation may involve hazardous mains voltage. Use qualified assistance and appropriate isolation and protection.
-- Verify battery protection and charger compatibility before connecting a battery subsystem.
-- Do not treat uncalibrated MQ-2 ADC readings as gas concentration in ppm.
-- Local alert functionality
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/` | Backend welcome/availability response |
+| GET | `/api/health` | Backend and database health |
+| POST | `/api/sensor` | Receive and store ESP32 sensor data |
+| GET | `/api/sensor` | Retrieve stored sensor records (newest first; backend limits result set) |
+| GET | `/api/sensor/latest` | Retrieve the newest stored record |
+
+The currently integrated firmware uses `POST /api/sensor`. The `/api/v1/telemetry` and MQTT interfaces described in some future design discussions are not current production interfaces.
+
+## Device and Cloud Status
+
+The dashboard distinguishes:
+- **Cloud/API status:** whether the Flask service and its database check are reachable.
+- **ESP32/device status:** inferred from the age of the newest stored sensor record.
+
+An old database record does not prove that the ESP32 is currently online. The dashboard uses recent telemetry to determine device freshness.
+
+## Security and Safety
+
+- Never commit Wi-Fi credentials, API keys, Supabase connection strings or private tokens.
+- Keep secrets in ignored files or deployment environment variables.
+- Production firmware should validate TLS certificates; temporary insecure TLS configuration is not a production security measure.
+- The PZEM AC measurement side can expose hazardous mains voltage. Mains wiring and live testing must be handled by a qualified person using suitable isolation and protection.
+- MQ-2 digital threshold output is not a calibrated ppm measurement.
+
+## Roadmap
+
+- Improve device authentication and TLS certificate validation.
+- Optimize dashboard polling and cloud telemetry cadence.
+- Add analog MQ-2 measurement and calibration if hardware wiring is completed.
+- Improve alert event history and notification handling.
+- Add automated reliability tests.
+- Evaluate MQTT over TLS as a future transport.
+
+## Project Information
+
+**Domain:** Electronics and Communication Engineering · Embedded Systems · IoT  
+**Development status:** Under active development  
+**GitHub:** https://github.com/Nagrishi/Smart--Lab-monitor
+
+⭐ If you find the project interesting, consider starring the repository.

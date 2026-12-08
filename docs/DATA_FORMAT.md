@@ -1,193 +1,86 @@
-
-# Smart Lab Monitor — Telemetry Data Format
+# Smart Lab Monitor — Current Telemetry Data Format
 
 ## 1. Purpose
 
-This document defines the standard telemetry data structure used by the ESP32, Flask REST API, MQTT communication and PostgreSQL database.
+This document describes the current prototype JSON data exchanged between ESP32 firmware and the Flask endpoint `POST /api/sensor`.
 
-Both HTTPS REST and MQTT must use the same JSON data structure.
+The current prototype uses a flat JSON object. A separate versioned nested schema may be introduced later, but it is not the current integrated contract.
 
-## 2. Schema Version
+## 2. Current Prototype Payload
 
-Current schema version: 1
-
-Every telemetry message must contain:
-
-- schema_version
-- device_id
-- message_id
-- timestamp
-- sensors
-- status
-- alerts
-
-## 3. Standard JSON Payload
+Representative payload:
 
 ```json
 {
-  "schema_version": 1,
-  "device_id": "slm-esp32-001",
-  "message_id": "unique-message-id",
-  "timestamp": "2026-11-18T10:30:00Z",
-  "sensors": {
-    "dht": {
-      "temperature_c": 31.3,
-      "humidity_rh": 75.0,
-      "valid": true
-    },
-    "pzem": {
-      "voltage_v": 230.1,
-      "current_a": 1.25,
-      "power_w": 287.6,
-      "energy_wh": 1250.5,
-      "valid": true
-    },
-    "mq2": {
-      "raw_adc": 1250,
-      "voltage_v": 1.01,
-      "valid": true
-    },
-    "ld2410": {
-      "presence": true,
-      "valid": true
-    }
-  },
-  "status": "NORMAL",
-  "alerts": {
-    "high_temperature": false,
-    "high_gas": false,
-    "energy_wastage": false
-  }
+  "temperature": 28.5,
+  "humidity": 65.0,
+  "voltage": 230.0,
+  "current": 1.2,
+  "power": 276.0,
+  "energy": 1.5,
+  "frequency": 50.0,
+  "power_factor": 0.95,
+  "presence": true,
+  "mq2_digital": 1,
+  "gas_triggered": false
 }
 ```
 
-This is the target payload. Values are illustrative, not actual sensor measurements.
+The actual firmware may omit optional fields when the relevant sensor is unavailable. The precise field list should be kept synchronized with `cloud_manager.cpp` and backend parsing.
 
-## 4. Field Definitions
+## 3. Field Reference
 
-### 4.1 Device Information
+| Field | Type | Unit / meaning | Availability |
+|---|---|---|---|
+| `temperature` | Number | °C | DHT11 |
+| `humidity` | Number | %RH | DHT11 |
+| `voltage` | Number | V | PZEM |
+| `current` | Number | A | PZEM |
+| `power` | Number | W | PZEM |
+| `energy` | Number | PZEM energy reading; confirm unit from library/firmware | PZEM |
+| `frequency` | Number | Hz | If supplied by PZEM/library |
+| `power_factor` | Number | 0–1 | If supplied by PZEM/library |
+| `presence` | Boolean or integer | Human presence state | mmWave |
+| `mq2_digital` | Integer | Digital output level: 0 or 1 | MQ-2 DO |
+| `gas_triggered` | Boolean | Threshold alert derived from MQ-2 DO | MQ-2 manager |
+| `mq2_adc` | Number or null | Raw ADC counts | Not currently available; AO not connected |
+| `mq2_voltage` | Number or null | Analog voltage | Not currently available; AO not connected |
+| `buzzer_on` | Boolean or integer | Buzzer output state | If included |
+| `temperature_warning` | Boolean or integer | Temperature warning state | If included |
 
-| Field | Type | Description |
-|---|---|---|
-| schema_version | Integer | Telemetry schema version |
-| device_id | String | Unique ESP32 device identifier |
-| message_id | String | Unique telemetry message identifier |
-| timestamp | String | UTC timestamp in ISO 8601 format |
+Do not assume that every optional field is present in every message.
 
-### 4.2 DHT Sensor
+## 4. MQ-2 Interpretation
 
-| Field | Type | Unit |
-|---|---|---|
-| temperature_c | Number or null | °C |
-| humidity_rh | Number or null | %RH |
-| valid | Boolean | Sensor validity |
+The current prototype reads the MQ-2 digital output on GPIO 19:
+- `0`: threshold output asserted; firmware reports gas alert.
+- `1`: threshold output not asserted; firmware reports normal.
 
-### 4.3 PZEM-004T
+The exact comparator behavior depends on the module's potentiometer and wiring. The analog AO output is not connected in the current build. Digital threshold state is not a gas concentration measurement and must not be expressed as ppm.
 
-| Field | Type | Unit |
-|---|---|---|
-| voltage_v | Number or null | V |
-| current_a | Number or null | A |
-| power_w | Number or null | W |
-| energy_wh | Number or null | Wh |
-| valid | Boolean | Sensor validity |
+## 5. Timestamp
 
-### 4.4 MQ-2
+The backend assigns a database timestamp when it inserts the record. The ESP32 prototype payload does not currently need to provide the canonical database timestamp. The dashboard uses the stored timestamp to calculate data freshness.
 
-| Field | Type | Unit |
-|---|---|---|
-| raw_adc | Integer or null | ADC counts |
-| voltage_v | Number or null | V |
-| valid | Boolean | Sensor validity |
+## 6. Data Quality Rules
 
-Important: Raw ADC values must not be treated as gas concentration in ppm. PPM requires a documented calibration process.
+- Do not convert failed sensor reads into believable zero measurements.
+- Treat unavailable sensor fields as absent or null according to the backend's supported behavior.
+- Distinguish digital states from analog measurements.
+- Preserve measurement units.
+- Do not infer calibrated gas concentration from MQ-2 digital or raw ADC values.
+- Check actual backend schema and firmware serialization before adding new fields.
 
-### 4.5 LD2410
+## 7. Future Versioned Schema
 
-| Field | Type | Description |
-|---|---|---|
-| presence | Boolean or null | Human presence detected |
-| valid | Boolean | Sensor validity |
+The following fields are a possible future envelope, not the current firmware contract:
 
-## 5. System Status
+- `schema_version`
+- `device_id`
+- `message_id`
+- `timestamp`
+- `sensors`
+- `status`
+- `alerts`
 
-Allowed values:
-
-| Status | Meaning |
-|---|---|
-| NORMAL | No active warning or safety alert |
-| WARNING | Energy wastage or configured warning condition |
-| ALERT | Safety threshold exceeded |
-
-The ESP32 rules engine calculates the status locally.
-
-## 6. Alert Fields
-
-| Field | Type | Meaning |
-|---|---|---|
-| high_temperature | Boolean | Temperature threshold exceeded |
-| high_gas | Boolean | Validated gas/smoke threshold exceeded |
-| energy_wastage | Boolean | Unoccupied and power above idle baseline for the configured duration |
-
-Absence alone must not trigger an energy-wastage alert.
-
-Temperature and gas/smoke safety alerts are evaluated independently of occupancy.
-
-## 7. Data Validation Rules
-
-1. Missing or failed sensor readings must not be represented as genuine zero values.
-2. An unavailable measurement must be null.
-3. A failed sensor must have valid set to false.
-4. A valid Boolean sensor reading must be true or false.
-5. All measurement units must remain consistent.
-6. Timestamps must use UTC.
-7. Every device must have a unique device_id.
-8. Every telemetry message must have a unique message_id.
-9. Unknown schema versions must be rejected or handled explicitly.
-10. Invalid messages must not be stored as valid telemetry.
-
-## 8. Communication
-
-### HTTPS REST
-
-Endpoint:
-
-POST /api/v1/telemetry
-
-Content-Type:
-
-application/json
-
-### MQTT over TLS
-
-Proposed topics:
-
-- smartlab/{device_id}/telemetry
-- smartlab/{device_id}/status
-- smartlab/{device_id}/availability
-
-Telemetry messages must use the same JSON payload defined in this document.
-
-## 9. Data Flow
-
-Sensors
-  ↓
-ESP32
-  ↓
-Sensor validation
-  ↓
-Rules engine
-  ↓
-Telemetry JSON
-  ↓
-HTTPS REST or MQTT over TLS
-  ↓
-Backend validation
-  ↓
-PostgreSQL
-
-## 10. Implementation Status
-
-This document defines the target data contract.
-
-The final payload must be implemented and tested before marking the data-format integration complete.
+Introduce this only with coordinated firmware, API, database and dashboard changes. Maintain backward compatibility with `/api/sensor` until the replacement is tested.

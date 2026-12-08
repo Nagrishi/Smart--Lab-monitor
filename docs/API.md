@@ -1,213 +1,114 @@
+# Smart Lab Monitor — Backend API
 
-# Smart Lab Monitor — Backend API Contract
+## 1. Purpose and Current Integration
 
-## 1. Purpose
+This document describes the API currently used by the ESP32 firmware and React dashboard.
 
-This document defines communication between the ESP32, Flask backend and future frontend.
+- Backend: Python / Flask.
+- Hosting: Render.
+- Cloud database: Supabase PostgreSQL through the backend database connection.
+- Local fallback: SQLite.
+- Data format: JSON over HTTP(S).
 
-The system supports two telemetry transports:
+Base URL (deployed): `https://smart-lab-monitor-api.onrender.com`
 
-1. HTTPS REST
-2. MQTT over TLS
+The current firmware uses `POST /api/sensor`. Do not use the proposed `/api/v1/telemetry` route unless it is separately implemented and tested.
 
-Both transports use the same telemetry structure defined in DATA_FORMAT.md.
+## 2. Current Endpoints
 
-## 2. Backend Technology
+| Method | Endpoint | Consumer | Purpose |
+|---|---|---|---|
+| GET | `/` | Browser / diagnostics | Backend welcome or availability response |
+| GET | `/api/health` | Dashboard / diagnostics | Backend and database health |
+| POST | `/api/sensor` | ESP32 | Submit sensor readings |
+| GET | `/api/sensor` | React dashboard | Retrieve sensor history |
+| GET | `/api/sensor/latest` | React dashboard / diagnostics | Retrieve latest sensor record |
 
-- Framework: Flask
-- Database: PostgreSQL
-- Initial communication: HTTPS REST
-- Final remote communication: MQTT over TLS
-- Data format: JSON
+## 3. POST `/api/sensor`
 
-## 3. REST Telemetry Endpoint
+Receives a JSON object containing available sensor readings and status fields. The currently deployed prototype accepts the flat sensor payload used by the firmware.
 
-### POST /api/v1/telemetry
+Representative fields include:
 
-Purpose:
-Receives telemetry data from the ESP32.
-
-Request headers:
-
-Content-Type: application/json
-X-API-Key: device-api-key
-
-Request body:
-
-The JSON payload must follow the schema defined in DATA_FORMAT.md.
-
-Required top-level fields:
-
-- schema_version
-- device_id
-- message_id
-- timestamp
-- sensors
-- status
-- alerts
-
-### Successful response — new message
-
-HTTP status: 201 Created
-
-```json
-{
-  "status": "success",
-  "message": "Telemetry received and saved",
-  "device_id": "slm-esp32-001",
-  "message_id": "unique-message-id"
-}
-```
-
-### Successful response — duplicate message
-
-HTTP status: 200 OK
-
-```json
-{
-  "status": "duplicate",
-  "message": "Message was already processed"
-}
-```
-
-A duplicate message must not create another telemetry record.
-
-## 4. API Error Responses
-
-| HTTP status | Meaning |
+| Field | Meaning |
 |---|---|
-| 400 | Invalid JSON |
-| 401 | Missing or invalid API key |
-| 404 | Endpoint not found |
-| 415 | Unsupported content type |
-| 422 | Invalid telemetry fields or values |
-| 500 | Internal backend error |
-| 503 | Database or required service unavailable |
+| `temperature` | Temperature in °C |
+| `humidity` | Relative humidity in % |
+| `voltage` | Voltage in V |
+| `current` | Current in A |
+| `power` | Active power in W |
+| `energy` | Energy value as reported by PZEM firmware |
+| `frequency` | Frequency in Hz, if available |
+| `power_factor` | Power factor, if available |
+| `presence` / `mmwave_person_detected` | Presence state, depending on firmware payload key |
+| `mq2_digital` | MQ-2 digital output state |
+| `gas_triggered` | Gas threshold state |
+| `mq2_adc` | Optional analog value; currently unavailable when AO is not wired |
+| `mq2_voltage` | Optional analog voltage; currently unavailable when AO is not wired |
+| `buzzer_on` | Buzzer state, if included |
+| `temperature_warning` | Temperature warning state, if included |
 
-Example:
+The exact set of keys depends on the current firmware payload. Optional or unavailable measurements should not be fabricated as valid readings.
 
-```json
-{
-  "status": "error",
-  "message": "Invalid telemetry data"
-}
-```
+Successful ESP32 requests have been observed returning HTTP `201` with a message similar to `Sensor data saved`.
 
-## 5. Health Endpoint
-
-### GET /api/health
-
-Purpose:
-Checks whether the backend is running and whether its database connection is healthy.
-
-Expected successful response:
-
-HTTP 200 OK
+### Example prototype payload
 
 ```json
 {
-  "status": "healthy",
-  "database": "connected"
+  "temperature": 28.5,
+  "humidity": 65.0,
+  "voltage": 230.0,
+  "current": 1.2,
+  "power": 276.0,
+  "energy": 1.5,
+  "frequency": 50.0,
+  "power_factor": 0.95,
+  "presence": true,
+  "mq2_digital": 1,
+  "gas_triggered": false
 }
 ```
 
-If the database is unavailable, the response must indicate degraded or unhealthy status.
+This is an illustrative example, not a guarantee that every field is sent on every request.
 
-## 6. Future Read Endpoints
+## 4. GET `/api/sensor`
 
-These endpoints are planned for the future frontend.
+Returns stored sensor records as a JSON array. The backend query orders records by descending database ID and limits the result set to the newest 1,000 records. Therefore, the newest record is normally at index `0`.
 
-They must not be considered implemented until tested.
+The React dashboard uses this endpoint for sensor history and charts.
 
-### GET /api/v1/latest
+## 5. GET `/api/sensor/latest`
 
-Returns the latest telemetry record.
+Returns the newest stored sensor record. This endpoint is suitable for current-reading use cases where downloading the complete history is unnecessary.
 
-### GET /api/v1/history
+## 6. GET `/api/health`
 
-Returns historical telemetry records.
+Checks backend availability and database connectivity. A successful response indicates the backend can reach its configured database. It does **not** prove that the ESP32 is currently connected or sending fresh readings.
 
-Planned query parameters:
+## 7. Error Handling
 
-- device_id
-- start_time
-- end_time
-- limit
+Clients should check HTTP status codes and handle failed requests without stopping local sensor monitoring. The exact response body and status codes are determined by the deployed Flask implementation; do not assume that all planned validation codes are already implemented.
 
-### GET /api/v1/status
+## 8. Data and Timestamp Behavior
 
-Returns the latest computed status and active alerts.
+The backend stores a database-generated timestamp when a sensor record is inserted. For PostgreSQL, the table uses a timestamp with time zone and a database default. The dashboard uses the newest record timestamp to estimate how recently the device reported.
 
-## 7. MQTT Communication
+## 9. Security
 
-MQTT messages use the same telemetry JSON schema.
+- Keep database credentials on the backend only.
+- Do not embed Supabase credentials or private API keys in React.
+- Use HTTPS for deployed communication.
+- Firmware should validate the server certificate in production.
+- Device authentication is a future hardening task unless separately implemented in the current backend.
 
-Proposed topics:
+## 10. Future API Design — Not Yet Current
 
-- smartlab/{device_id}/telemetry
-- smartlab/{device_id}/status
-- smartlab/{device_id}/availability
+The following are design candidates, not current integrated routes:
+- `POST /api/v1/telemetry`
+- `GET /api/v1/latest`
+- `GET /api/v1/history`
+- `GET /api/v1/status`
+- MQTT over TLS topics such as `smartlab/{device_id}/telemetry`
 
-MQTT security requirements:
-
-- TLS encryption
-- Broker authentication
-- Certificate validation
-- Authorized topic access
-
-The MQTT worker must validate messages before storing them.
-
-## 8. Backend Processing
-
-Both REST and MQTT messages must use the same processing sequence:
-
-1. Receive telemetry.
-2. Validate the message.
-3. Verify device identity.
-4. Check message_id for duplicates.
-5. Normalize the data.
-6. Store telemetry in PostgreSQL.
-7. Update device last-seen information.
-8. Record relevant alert events.
-
-## 9. Frontend Integration
-
-Frontend development is deferred.
-
-When implemented, the browser must retrieve information through Flask APIs.
-
-The frontend must not connect directly to PostgreSQL or access database credentials.
-
-## 10. Compatibility with Existing Prototype
-
-The existing endpoint:
-
-POST /api/sensor
-
-will be retained temporarily for the current ESP32 firmware.
-
-The new versioned endpoint:
-
-POST /api/v1/telemetry
-
-will be used for the finalized telemetry structure.
-
-The old endpoint will only be deprecated after the new endpoint is tested successfully.
-
-## 11. Implementation Status
-
-Currently demonstrated:
-
-- POST /api/sensor
-- ESP32 to Flask HTTP communication
-- Prototype sensor data persistence in SQLite
-
-Planned:
-
-- POST /api/v1/telemetry
-- PostgreSQL persistence
-- MQTT over TLS
-- Future read APIs
-- Device authentication
-
-Do not mark planned endpoints as implemented until integration tests pass.
+Only mark these as implemented after backend and firmware integration tests pass.

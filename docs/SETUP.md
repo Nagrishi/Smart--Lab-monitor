@@ -1,287 +1,174 @@
-# Development Setup — Smart Lab Monitor
+# Development and Deployment Setup — Smart Lab Monitor
 
-## 1. Purpose
+## 1. Current Stack
 
-This document explains how to configure and run the current Smart Lab Monitor prototype.
+- Windows / VS Code development environment.
+- PlatformIO and ESP32 Arduino framework.
+- Python and Flask backend.
+- Render-hosted backend.
+- Supabase PostgreSQL cloud database.
+- SQLite fallback for local backend operation.
+- React + Vite frontend.
 
-The current development environment uses:
+## 2. Clone the Repository
 
-- Windows 11
-- Visual Studio Code
-- PlatformIO
-- ESP32 DevKit
-- Arduino framework
-- Python
-- Flask
-- SQLite
-
-PostgreSQL, MQTT over TLS, and the frontend are planned for later development.
-
-## 2. Prerequisites
-
-Install the following software:
-
-| Software | Purpose |
-|---|---|
-| Visual Studio Code | Development environment |
-| PlatformIO IDE extension | ESP32 firmware development |
-| Python 3 | Backend development |
-| Git | Version control |
-| USB driver for ESP32 board | Serial communication |
-
-Verify the installations using PowerShell:
-
-```powershell
-python --version
-git --version
-pio --version
+```bash
+git clone https://github.com/Nagrishi/Smart--Lab-monitor.git
+cd Smart--Lab-monitor
 ```
 
-If `pio` is not recognized, open the PlatformIO terminal in VS Code or verify that PlatformIO Core is installed.
+Open the repository root in VS Code.
 
-## 3. Open the Project
+## 3. Firmware Setup
 
-1. Open Visual Studio Code.
-2. Select **File → Open Folder**.
-3. Select the `Smart-Lab-Monitor` project directory.
-4. Open the PlatformIO project from the `firmware` directory when working on ESP32 firmware.
+Open the `firmware/` directory as a PlatformIO project. Confirm `platformio.ini` and the required private Wi-Fi configuration are present.
 
-Keep the project root as the working directory when following the backend and database instructions.
+Do not commit Wi-Fi credentials or private keys.
 
-## 4. Firmware Setup
-
-### Open PlatformIO
-
-Open:
-
-```text
-Smart-Lab-Monitor/firmware
-```
-
-Confirm that `platformio.ini` is present.
-
-### Build firmware
-
-From the firmware directory:
+Build:
 
 ```powershell
+cd firmware
 pio run
 ```
 
-### Upload firmware
-
-Connect the ESP32 through USB and select the correct serial port.
+Upload:
 
 ```powershell
 pio run --target upload
 ```
 
-### Open serial monitor
+Serial monitor:
 
 ```powershell
 pio device monitor -b 115200
 ```
 
-The monitor baud rate must match the baud rate configured in the firmware.
+The firmware uses the ESP32 DevKit / ESP32-WROOM-32 configuration. Verify the selected COM port before upload.
 
-## 5. Backend Setup
+## 4. Backend Setup
 
-Open a VS Code terminal from the project root.
-
-### Navigate to backend
+From the repository root:
 
 ```powershell
 cd backend
-```
-
-### Activate the existing virtual environment
-
-```powershell
+python -m venv .venv
 .\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
 ```
 
-If PowerShell blocks activation, use the following command in the current terminal session:
+For local SQLite fallback, run the backend without a PostgreSQL `DATABASE_URL` if that is how the current backend configuration selects SQLite.
 
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-```
+For PostgreSQL, configure `DATABASE_URL` in the environment. Do not place credentials in source code or commit them.
 
-Then activate the environment again.
-
-### Install dependencies
-
-Use the project's `requirements.txt` if one is available.
-
-If the dependency file has not yet been created, first inspect the existing environment and backend imports before generating one. Do not blindly replace the existing virtual environment.
-
-### Start Flask
+Run locally:
 
 ```powershell
 python app.py
 ```
 
-The current prototype is configured to listen on port `5000`.
+The local service is expected on port `5000`; confirm the actual startup message.
 
-The server should be reachable from the development computer at:
+Deployed backend:
 
-```text
-http://127.0.0.1:5000
-```
+`https://smart-lab-monitor-api.onrender.com`
 
-The exact available routes depend on the current Flask implementation.
+## 5. Frontend Setup
 
-## 6. SQLite Database
-
-The current prototype uses SQLite.
-
-Database file:
-
-```text
-database/sensor_data.db
-```
-
-SQLite is file-based. It does not need a separate database server process.
-
-The database initialization script is:
-
-```text
-database/database.py
-```
-
-If initialization is required, run the script from the project root:
+From the repository root:
 
 ```powershell
-python database\database.py
+cd frontend
+npm install
 ```
 
-Do not delete or overwrite the existing database during development. It may contain previously collected sensor records.
+Create `frontend/.env` for local development:
 
-## 7. Recommended Development Terminals
+```env
+VITE_API_BASE_URL=https://smart-lab-monitor-api.onrender.com
+```
 
-### Terminal 1 — Backend
+For local Flask testing:
 
-From the project root:
+```env
+VITE_API_BASE_URL=http://127.0.0.1:5000
+```
+
+Run:
 
 ```powershell
-cd backend
-.\.venv\Scripts\Activate.ps1
-python app.py
+npm run dev
 ```
 
-### Terminal 2 — Firmware
+The browser URL is printed by Vite. If frontend and backend run on separate origins, Flask CORS must allow the frontend origin.
 
-From the project root:
+## 6. Current API Endpoints
 
-```powershell
-cd firmware
-pio device monitor -b 115200
-```
+| Method | Route | Purpose |
+|---|---|---|
+| GET | `/` | Backend availability / welcome |
+| GET | `/api/health` | Backend and database health |
+| POST | `/api/sensor` | ESP32 telemetry submission |
+| GET | `/api/sensor` | Sensor history |
+| GET | `/api/sensor/latest` | Latest record |
 
-### Terminal 3 — Firmware build
+## 7. ESP32 to Local Backend
 
-From the project root:
+If ESP32 should send data to Flask running on the development computer:
 
-```powershell
-cd firmware
-pio run
-```
+1. Connect computer and ESP32 to the same trusted Wi-Fi network.
+2. Run `ipconfig` and identify the computer's local IPv4 address.
+3. Configure the firmware backend URL to use that LAN address, not `127.0.0.1`.
+4. Ensure Flask listens on an interface reachable on the LAN.
+5. Permit the port only on a trusted private network.
 
-## 8. ESP32 and Backend Network
+`127.0.0.1` refers to the device making the request; it is not the computer's LAN address from the ESP32's perspective.
 
-For the ESP32 to send data to a Flask server running on the development computer:
+## 8. Runtime Intervals
 
-1. Connect the ESP32 and computer to the same local network.
-2. Find the computer's local IPv4 address using:
+Current `main.cpp` intervals:
+- DHT11: 2,000 ms.
+- OLED: 500 ms.
+- Serial status: 2,000 ms.
 
-```powershell
-ipconfig
-```
+Cloud upload timing is configured in the cloud manager. Current cadence is approximately 5 seconds. A 1.5-second target is under consideration and is not yet part of the verified setup.
 
-3. Configure the ESP32 firmware to use the computer's local IPv4 address instead of `127.0.0.1`.
-4. Ensure Flask listens on the appropriate network interface.
-5. Allow the required port through the Windows firewall only on a trusted private network.
+## 9. Troubleshooting
 
-`127.0.0.1` refers to the device itself. It cannot be used by the ESP32 to reach Flask running on another computer.
-
-The current prototype may use HTTP for local development. Production or remote communication must use the planned authenticated HTTPS and MQTT-over-TLS configuration.
-
-## 9. Prototype Verification
-
-A successful prototype test should demonstrate:
-
-- [ ] ESP32 boots correctly.
-- [ ] Wi-Fi connection succeeds.
-- [ ] DHT sensor returns valid readings.
-- [ ] OLED displays the readings.
-- [ ] ESP32 sends an HTTP request.
-- [ ] Flask receives the request.
-- [ ] Backend returns the expected HTTP response.
-- [ ] SQLite receives a new record.
-- [ ] Sensor values in the database match the transmitted values.
-
-Record test results in `TEST_PLAN.md`.
-
-## 10. Troubleshooting
-
-### ESP32 is not detected
-
-- Check the USB cable.
-- Verify the USB-to-serial driver.
-- Check the selected COM port.
-- Reconnect the board.
+### ESP32 not detected
+- Check USB data cable and driver.
+- Check COM port and close other serial monitor applications.
 
 ### Firmware upload fails
+- Confirm PlatformIO board selection.
+- Confirm port selection and boot mode.
+- Run `pio run` before upload and inspect full error output.
 
-- Verify the selected PlatformIO board.
-- Check the serial port.
-- Close applications using the same port.
-- Check the USB connection.
+### Backend does not start
+- Activate the correct virtual environment.
+- Install `requirements.txt`.
+- Check port 5000 and inspect traceback.
 
-### Flask does not start
+### ESP32 cannot reach backend
+- Confirm Wi-Fi connection.
+- Check backend URL and route.
+- For local testing, use the computer's LAN IP rather than localhost.
+- Check firewall and CORS only where applicable.
 
-- Confirm the virtual environment is activated.
-- Check Python imports and dependencies.
-- Read the full terminal error.
-- Verify that port 5000 is not already occupied.
+### Dashboard shows no data
+- Check `/api/health`.
+- Check `/api/sensor/latest`.
+- Check browser network errors and `VITE_API_BASE_URL`.
+- Confirm ESP32 is uploading successfully.
 
-### ESP32 cannot reach Flask
+### Device appears offline
+- Check whether a new record is being inserted.
+- Old records remain in the database and do not indicate current device connectivity.
 
-- Confirm both devices are on the same network.
-- Verify the computer's IPv4 address.
-- Check the Flask host binding.
-- Review Windows firewall settings.
-- Confirm the endpoint path and port.
+## 10. Security
 
-### SQLite database is not updated
-
-- Verify the database path used by the application.
-- Check for database errors in the Flask terminal.
-- Confirm that the telemetry request was accepted.
-- Verify that the backend commits the transaction.
-
-
-## 11. Security Rules
-
-- Never commit Wi-Fi passwords, API keys, database credentials, or private tokens.
-- Keep secrets in environment variables or ignored configuration files.
-- Do not expose Flask's debug server to the public internet.
-- Use authenticated HTTPS for production REST communication.
-- Use MQTT over TLS with certificate validation when MQTT is introduced.
-- Protect PostgreSQL credentials when cloud storage is introduced.
-- Authenticate ESP32 devices before accepting telemetry.
-- Validate incoming sensor data before database storage.
-- Never expose private backend credentials in the React frontend.
-
-
-## 12. Future Setup Requirements
-
-The following setup instructions will be added after implementation and testing:
-
-- PostgreSQL installation and configuration.
-- MQTT broker configuration.
-- TLS certificate and device authentication setup.
-- Backend production deployment.
-- Frontend development and deployment.
-- OTA update configuration.
-
-Do not treat planned services as operational until they have been implemented and verified.
+- Never commit Wi-Fi passwords, API keys or database connection strings.
+- Do not expose Flask debug mode publicly.
+- Use HTTPS in deployment.
+- Validate TLS certificates in production firmware.
+- Keep Supabase credentials on the backend only.

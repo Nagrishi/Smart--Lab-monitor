@@ -1,172 +1,93 @@
 # Project Status — Smart Lab Monitor
 
-## 1. Current Project Overview
+## 1. Overall Status
 
-Smart Lab Monitor is under active development.
+**Status:** Working prototype with deployed cloud backend and React dashboard; active development continues.
 
-The current demonstrated prototype uses ESP32, DHT-based temperature/humidity sensing, SSD1306 OLED, Wi-Fi, Flask, and SQLite.
+The project currently uses ESP32 firmware, multiple sensor managers, Flask, Supabase PostgreSQL, SQLite fallback and a React/Vite dashboard.
 
-Development is proceeding incrementally to preserve existing functionality while adding new capabilities.
+## 2. Demonstrated / Integrated Components
 
-## 2. Demonstrated Features
-
-The following features have been demonstrated in the current prototype:
-
-- [x] PlatformIO firmware project.
-- [x] ESP32 firmware build and upload.
-- [x] DHT-based temperature and humidity sensing.
-- [x] SSD1306 OLED display.
-- [x] ESP32 Wi-Fi connectivity.
-- [x] Flask backend.
-- [x] `POST /api/sensor` endpoint.
-- [x] ESP32-to-Flask HTTP communication.
-- [x] HTTP 200 response in the documented prototype test.
-- [x] SQLite database file.
-- [x] Sensor data persistence.
-
-## 3. Documentation Progress
-
-- [x] `ARCHITECTURE.md` updated.
-- [x] `DATA_FORMAT.md` updated.
-- [x] `API.md` updated.
-- [x] `DATABASE.md` updated.
-- [x] `HARDWARE.md` updated.
-- [x] `PRD.md` updated.
-- [x] `README.md` updated.
-- [x] `ROADMAP.md` updated.
-- [x] `SETUP.md` updated.
-- [ ] `STATUS.md` finalized.
-- [ ] `TEAM_RESPONSIBILITIES.md` updated.
-- [ ] `TEST_PLAN.md` updated.
-
-## 4. Hardware Integration Status
-
-| Component | Status |
+| Component or capability | Current status |
 |---|---|
-| ESP32 | Prototype demonstrated |
-| DHT11 | Prototype demonstrated |
-| DHT22 | Planned final integration |
-| SSD1306 OLED | Prototype demonstrated |
-| PZEM-004T | Integration and validation required |
-| MQ-2 | Testing/integration required |
-| LD2410 | Testing/integration required |
-| Buzzer | Hardware present; complete alert validation pending |
-| LEDs | Hardware present; complete status validation pending |
+| ESP32 PlatformIO firmware | Build/upload demonstrated |
+| DHT11 | Integrated; reads scheduled every 2 seconds |
+| SSD1306 OLED | Integrated; six rotating pages |
+| PZEM-004T | Manager integrated; validate measurements and units |
+| mmWave digital presence | Integrated on GPIO 34; validate behavior |
+| MQ-2 digital output | Integrated on GPIO 19 |
+| MQ-2 analog AO | Not connected |
+| Buzzer | Integrated on GPIO 25; verify all alert cases |
+| Wi-Fi manager | Integrated |
+| Flask `/api/sensor` | Implemented and used by firmware |
+| Render backend | Deployed |
+| Supabase PostgreSQL | Used by deployed backend |
+| SQLite fallback | Supported |
+| `/api/health` | Implemented |
+| `/api/sensor` GET | Implemented |
+| `/api/sensor/latest` | Implemented |
+| React dashboard | Implemented |
+| Sensor history / charts | Implemented |
+| Cloud/device status distinction | Implemented in dashboard |
 
-Component availability, connection, and complete functional validation are separate milestones.
+## 3. Current Pin Map
 
-## 5. Firmware Status
+| Component | GPIO |
+|---|---:|
+| DHT11 | 16 |
+| OLED SDA | 21 |
+| OLED SCL | 22 |
+| mmWave output | 34 |
+| Buzzer | 25 |
+| PZEM RX | 26 |
+| PZEM TX | 27 |
+| MQ-2 DO | 19 |
 
-| Feature | Status |
-|---|---|
-| PlatformIO project | Demonstrated |
-| ESP32 build/upload | Demonstrated |
-| DHT sensor reading | Prototype demonstrated |
-| OLED output | Demonstrated |
-| PZEM measurement handling | Validation required |
-| MQ-2 measurement handling | Validation required |
-| LD2410 presence handling | Validation required |
-| Unified sensor data structure | Pending review |
-| Local monitoring rules | Pending validation |
-| NORMAL/WARNING/ALERT logic | Pending validation |
-| Buzzer alert patterns | Pending validation |
-| LED status logic | Pending validation |
-| Sensor power management | Planned |
-| Deep-sleep operation | Planned |
-| OTA updates | Planned |
+## 4. Timing
 
-## 6. Backend and Database Status
+| Task | Current timing |
+|---|---:|
+| DHT11 acquisition | 2,000 ms |
+| OLED refresh | 500 ms |
+| Serial status | 2,000 ms |
+| Cloud upload | Approximately 5 seconds; controlled by cloud manager |
+| Dashboard refresh | Approximately 5 seconds in the current App.jsx implementation |
 
-| Feature | Status |
-|---|---|
-| Flask application | Prototype demonstrated |
-| `POST /api/sensor` | Demonstrated |
-| ESP32 HTTP communication | Demonstrated |
-| SQLite storage | Demonstrated |
-| Existing database schema review | Pending |
-| Request validation review | Pending |
-| Versioned REST endpoint | Planned |
-| Shared telemetry processing service | Planned |
-| PostgreSQL schema | Designed, not implemented |
-| PostgreSQL integration | Planned |
-| MQTT worker | Planned |
-| MQTT over TLS | Planned |
-| Device authentication | Planned |
-| Latest telemetry API | Planned |
-| Historical telemetry API | Planned |
-| Alert history API | Planned |
+The 1.5-second cloud upload and dashboard refresh are proposed optimizations, not confirmed current behavior.
 
-## 7. Frontend Status
+## 5. Backend and Database
 
-Frontend development is deferred until the backend API and telemetry contract are stable.
+- Deployed backend: `https://smart-lab-monitor-api.onrender.com`
+- Database: Supabase PostgreSQL in deployment.
+- SQLite fallback: supported.
+- `POST /api/sensor`: current firmware write endpoint.
+- `GET /api/sensor`: history, newest first, up to 1,000 records.
+- `GET /api/sensor/latest`: latest record.
+- `GET /api/health`: backend/database health.
 
-Planned features:
+## 6. Dashboard Status
 
-- [ ] Current sensor readings.
-- [ ] Temperature and humidity display.
-- [ ] Electrical measurements.
-- [ ] Occupancy status.
-- [ ] NORMAL/WARNING/ALERT indicators.
-- [ ] Historical charts.
-- [ ] Alert history.
-- [ ] Responsive dashboard.
+The React dashboard includes current monitoring cards, charts, history and connectivity indicators. Cloud API availability is distinct from ESP32 availability. Device status is inferred from the timestamp of the latest database record; a stale record must not be treated as proof that the device is online.
 
-## 8. Architecture Decisions
+## 7. Known Limitations
 
-The following decisions have been selected:
+- MQ-2 uses digital DO only; AO is not connected.
+- MQ-2 digital state is not ppm concentration.
+- Exact mmWave module model should be verified from the physical module.
+- PZEM readings and units should be checked against reference measurements.
+- Cloud upload cadence remains approximately 5 seconds until cloud manager timer is changed and tested.
+- Production TLS certificate validation and robust device authentication require review.
+- MQTT over TLS and versioned `/api/v1/telemetry` are not current integrated interfaces.
 
-| Area | Decision |
-|---|---|
-| Main controller | ESP32 |
-| Firmware framework | Arduino framework with PlatformIO |
-| Backend | Python Flask |
-| REST transport | HTTPS REST for secured deployment |
-| Messaging | MQTT over TLS |
-| Production database | PostgreSQL |
-| Current prototype database | SQLite |
-| Frontend | Deferred |
-| Local alert processing | ESP32 |
+## 8. Next Priorities
 
-Local monitoring and alerting must continue even when network or cloud services are unavailable.
+1. Verify sensor measurements and alert behavior on hardware.
+2. Review and test cloud manager timing.
+3. If desired, change cloud upload cadence to 1.5 seconds without increasing DHT11 read frequency.
+4. Optimize dashboard polling to use the latest endpoint for live status.
+5. Verify TLS and device authentication.
+6. Maintain test evidence and update this status after each verified milestone.
 
-## 9. Current Development Milestone
+## 9. Evidence Rule
 
-**Milestone:** Documentation finalization and existing prototype review.
-
-Next activities:
-
-1. Complete remaining documentation.
-2. Review existing `backend/app.py`.
-3. Review `database/database.py`.
-4. Review firmware source files.
-5. Verify the existing prototype.
-6. Identify and resolve implementation issues.
-7. Begin incremental feature integration.
-
-## 10. Known Implementation Boundaries
-
-- DHT11 is the current prototype sensor; DHT22 is the planned final sensor.
-- MQ-2 raw ADC values are not calibrated gas concentration measurements.
-- PostgreSQL has not yet replaced SQLite.
-- MQTT over TLS is not yet implemented.
-- The versioned REST API is a design target, not a demonstrated endpoint.
-- Frontend development is deferred.
-- Planned OTA and low-power features are not yet demonstrated.
-
-## 11. Evidence and Completion Rules
-
-A feature may be marked complete only after:
-
-1. Implementation is available in the project.
-2. The feature has been tested on the intended hardware or software environment.
-3. Expected behavior has been observed.
-4. Relevant logs, measurements, or screenshots have been recorded.
-5. The test result is documented in `TEST_PLAN.md`.
-
-Do not mark a feature complete solely because its documentation or code has been written.
-
-## 12. Status Maintenance
-
-Update this document whenever an implementation milestone changes.
-
-Keep demonstrated, in-progress, and planned features clearly separated.
+Mark a feature as passed only after it has been tested on the actual target and evidence has been recorded in `TEST_PLAN.md`.

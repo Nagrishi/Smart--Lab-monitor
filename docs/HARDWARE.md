@@ -1,158 +1,104 @@
-# Hardware Design and Interface Plan — Smart Lab Monitor
+# Hardware Design and Interface — Smart Lab Monitor
 
-## 1. Purpose
+## 1. Current Prototype
 
-This document describes the hardware components, their roles, communication interfaces, and development status for the Smart Lab Monitor.
+The current ESP32 prototype uses the following connected modules:
 
-The system monitors laboratory electrical power, environmental conditions, and occupancy. It also provides local alerts and sends telemetry to the backend.
-
-## 2. Main Controller
-
-**Controller:** ESP32 DevKit
-
-Responsibilities:
-
-- Read sensor measurements.
-- Validate sensor readings.
-- Execute local monitoring and alert rules.
-- Update the OLED display.
-- Control buzzer and LED indicators.
-- Communicate with the backend through Wi-Fi.
-- Support REST communication first and MQTT over TLS in a later integration stage.
-
-The exact GPIO assignments must be documented after the final wiring is tested.
-
-## 3. Sensor and Display Hardware
-
-| Component | Purpose | Interface | Development status |
-|---|---|---|---|
-| PZEM-004T-100A | Voltage, current, power and energy measurement | UART | Integration/testing required |
-| DHT11 | Current prototype temperature and humidity | Digital | Prototype demonstrated |
-| DHT22 | Final temperature and humidity sensor | Digital | Planned |
-| MQ-2 | Gas/smoke sensing | ADC | Testing/integration required |
-| LD2410 | Human presence detection | UART | Testing/integration required |
-| SSD1306 OLED | Local readings and status display | I2C | Prototype demonstrated |
-
-**Important:** DHT11 is currently used in the prototype. DHT22 is the planned final sensor. Do not describe them as interchangeable or claim final DHT22 integration until it has been tested.
-
-## 4. Local Alert Hardware
-
-The local alert subsystem consists of:
-
-- SSD1306 OLED display.
-- Buzzer.
-- LED indicators.
-
-Expected behavior:
-
-- Display sensor readings and system status.
-- Provide audible warnings through the buzzer.
-- Use LEDs to indicate operating or alert conditions.
-
-The final LED color mapping, buzzer patterns, and alert thresholds must be documented after firmware testing.
-
-Local alerts must continue operating even when Wi-Fi, the backend, MQTT broker, or cloud database is unavailable.
-
-## 5. Communication Interfaces
-
-| Interface | Components | Purpose |
+| Component | Function | Interface |
 |---|---|---|
-| UART | PZEM-004T | Electrical measurements |
-| UART | LD2410 | Presence information |
-| Digital GPIO | DHT11/DHT22 | Temperature and humidity |
-| ADC | MQ-2 | Analog sensor measurement |
-| I2C | SSD1306 OLED | Local display |
-| Wi-Fi | ESP32 | Network communication |
+| ESP32-WROOM-32 / DevKit | Main controller | — |
+| DHT11 | Temperature and humidity | Digital |
+| PZEM-004T | Voltage, current, power and energy | UART |
+| mmWave sensor | Presence detection | Digital output |
+| MQ-2 module | Gas threshold indication | Digital output (DO) |
+| SSD1306 OLED | Local display | I²C |
+| Buzzer | Audible alert | GPIO |
 
-UART pin assignments, I2C pins, ADC pins, baud rates, and GPIO configuration must be recorded in the firmware documentation after verification on the physical board.
+Do not replace DHT11 with DHT22 or identify the mmWave model as LD2410 in documentation unless the hardware is physically confirmed and tested.
 
-## 6. Power Subsystem
+## 2. Verified Firmware Pin Map
 
-The proposed design includes:
+| Signal | ESP32 GPIO |
+|---|---:|
+| DHT11 data | 16 |
+| OLED SDA | 21 |
+| OLED SCL | 22 |
+| mmWave digital output | 34 |
+| Buzzer | 25 |
+| PZEM RX | 26 |
+| PZEM TX | 27 |
+| MQ-2 digital output (DO) | 19 |
 
-- IRLZ44N MOSFET for sensor-rail power control.
-- A proposed 18650 Li-ion battery subsystem.
-- TP4056 charging module as a proposed charging component.
+OLED I²C address: `0x3C`. Serial baud rate: `115200`.
 
-These components are part of the design plan and must not be considered a validated power system until the complete circuit has been tested.
+For UART, confirm the PZEM module's TX/RX cross-connection and voltage compatibility against the actual board and module documentation.
 
-Before finalizing the battery subsystem, verify:
+## 3. Sensor Notes
 
-- Battery cell configuration and protection.
-- Charger compatibility with the selected battery configuration.
-- Required voltage and current for every load.
-- ESP32 regulator input requirements.
-- MOSFET voltage drop and thermal performance.
-- Safe charging and discharge protection.
-
-Do not connect a battery pack or charging circuit until its electrical ratings and protection requirements have been verified.
-
-## 7. Hardware Safety
+### DHT11
+- Current temperature/humidity sensor.
+- Firmware schedules reads every 2,000 ms.
+- A failed read must be treated as invalid, not as a real zero.
 
 ### PZEM-004T
+- Used for electrical measurements.
+- Firmware module manages the UART connection.
+- Validate readings against suitable reference equipment.
+- The AC measurement side can involve hazardous mains voltage. Installation and live testing must be done by a qualified person using appropriate isolation, enclosure and protection.
 
-PZEM measurement installation may involve hazardous mains voltage.
+### mmWave
+- Digital presence signal is read on GPIO 34.
+- Confirm exact module model and output polarity from the hardware label/datasheet.
+- Test presence and absence conditions in the actual installation.
 
-- Use a properly rated insulated enclosure.
-- Provide appropriate electrical protection and isolation.
-- Do not touch exposed mains conductors.
-- Do not perform live wiring or modifications.
-- Have mains-side installation checked and performed by a qualified person.
+### MQ-2
+- Current firmware uses DO on GPIO 19.
+- Observed logic in the current setup: GPIO 19 LOW (`0`) corresponds to threshold asserted / gas alert; HIGH (`1`) corresponds to normal.
+- AO is not connected. Therefore analog ADC and voltage measurements are unavailable.
+- Digital threshold output is not a calibrated ppm measurement.
+- Module warm-up, potentiometer setting and environmental conditions affect behavior.
 
-### Battery subsystem
+### OLED
+- SSD1306, 128×64, I²C address `0x3C`.
+- Firmware rotates six pages: Home, Environment, Electrical, Energy, Security and MQ-2.
+- Refresh interval in `main.cpp`: 500 ms.
 
-- Avoid short circuits and reverse polarity.
-- Use suitable cell protection.
-- Do not charge damaged or unsuitable cells.
-- Verify charger and battery compatibility before operation.
+### Buzzer
+- Controlled through GPIO 25 by the buzzer manager.
+- Validate alert patterns and safe electrical drive requirements on the actual circuit.
 
-### Sensor power control
+## 4. Firmware Timing
 
-- Verify MOSFET pinout and electrical ratings.
-- Check load current and temperature.
-- Confirm that sensor power switching does not disturb ESP32 operation.
+| Task | Current interval / behavior |
+|---|---|
+| DHT11 read | 2,000 ms |
+| OLED refresh | 500 ms |
+| Serial status print | 2,000 ms |
+| mmWave read | Main loop |
+| MQ-2 digital read | Main loop |
+| Cloud upload | Controlled by cloud manager; approximately 5 seconds currently |
 
-## 8. Current Prototype vs Final Hardware
+The proposed 1.5-second cloud upload interval is not yet implemented. Do not shorten DHT11 sampling simply to increase cloud update frequency; the cloud manager can publish the latest cached values independently.
 
-### Demonstrated prototype
+## 5. Power and Wiring Safety
 
-- ESP32 controller.
-- DHT-based temperature/humidity sensing.
-- SSD1306 OLED.
-- Wi-Fi communication.
-- Flask backend communication.
-- SQLite data persistence.
+- Verify ESP32 and sensor supply voltage requirements.
+- Verify common ground where required by the interface.
+- Confirm UART logic-level compatibility.
+- Do not power a module from an ESP32 pin unless the pin and load current are suitable.
+- Use suitable protection and stable power for the ESP32 and peripherals.
+- Do not work on exposed mains wiring.
+- Do not charge or use lithium cells without a correctly rated protection and charging design.
 
-### Planned final hardware
+## 6. Hardware Validation Checklist
 
-- PZEM-004T-100A.
-- DHT22.
-- MQ-2.
-- LD2410.
-- OLED, buzzer, and LEDs.
-- Sensor power management.
-- Battery and low-power subsystem.
-
-A component being available or connected does not automatically mean its complete measurement and alert functionality has been validated.
-
-## 9. Hardware Validation Checklist
-
-- [ ] Verify ESP32 power supply and stable boot.
-- [ ] Verify DHT sensor readings and failed-read handling.
-- [ ] Verify OLED display and I2C communication.
-- [ ] Verify PZEM UART communication using safe test conditions.
-- [ ] Verify MQ-2 ADC readings and document calibration limitations.
-- [ ] Verify LD2410 presence detection.
-- [ ] Verify buzzer operation.
-- [ ] Verify LED status indications.
-- [ ] Verify sensor power switching.
-- [ ] Verify complete battery subsystem before deployment.
-- [ ] Verify local alerts during network failure.
-
-Record actual wiring, measured values, and test evidence in the project test plan.
-
-## 10. Design Principle
-
-The ESP32 is responsible for sensing, local processing, and immediate alerts. Backend and cloud services provide remote monitoring and historical storage.
-
-A network or database failure must not disable the local safety-alert functionality.
+- [ ] Confirm ESP32 stable boot and power.
+- [ ] Confirm DHT11 readings and failed-read handling.
+- [ ] Confirm OLED address, display and all six pages.
+- [ ] Confirm PZEM UART readings using safe test conditions.
+- [ ] Confirm mmWave presence behavior.
+- [ ] Confirm MQ-2 DO polarity and alert behavior.
+- [ ] Document that MQ-2 AO is not connected.
+- [ ] Confirm buzzer behavior.
+- [ ] Confirm Wi-Fi and cloud operation.
+- [ ] Test local monitoring during network loss.

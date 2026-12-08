@@ -2,151 +2,114 @@
 
 ## 1. Purpose
 
-This document defines the verification plan for the Smart Lab Monitor system.
+Verify the current integrated prototype across hardware, firmware, cloud API, database and React dashboard. A test must not be marked Passed until it has actually been executed and evidence has been recorded.
 
-Testing will cover:
-- Sensor accuracy and failure handling
-- ESP32 firmware behaviour
-- REST and MQTT communication
-- Backend and database operations
-- Alert rules and local notifications
-- Dashboard integration
-- Power management and OTA updates
-
-Tests must be recorded with their actual results and supporting evidence. A planned test must not be marked as passed until it has been executed.
-
-## 2. Test Status Convention
+## 2. Status Convention
 
 | Status | Meaning |
 |---|---|
-| Not Started | Test has not been executed |
-| In Progress | Test is currently being executed |
-| Passed | Expected result was achieved |
-| Failed | Actual result did not meet expectations |
-| Blocked | Test cannot proceed because of a dependency |
-
-Previously demonstrated prototype functionality should be retested and supported with current evidence.
+| Not Started | Not executed |
+| In Progress | Currently executing |
+| Passed | Expected result observed and evidence recorded |
+| Failed | Actual result did not meet expectation |
+| Blocked | Dependency prevents execution |
 
 ## 3. Sensor Tests
 
-| Test ID | Component | Test procedure | Expected result |
-|---|---|---|---|
-| SEN-01 | DHT11 | Read temperature and humidity repeatedly | Valid readings are received |
-| SEN-02 | DHT11 | Disconnect sensor and attempt a read | Firmware detects the failed read |
-| SEN-03 | DHT22 | Repeat temperature and humidity tests after integration | Stable readings within the sensor's specified accuracy |
-| SEN-04 | PZEM-004T | Compare readings against suitable reference instruments and loads | Voltage, current, power and energy readings are plausible |
-| SEN-05 | MQ-2 | Record raw ADC values under controlled conditions | Raw readings are recorded consistently |
-| SEN-06 | MQ-2 | Evaluate baseline and calibration behaviour | Threshold decisions use documented calibration assumptions |
-| SEN-07 | LD2410 | Test occupied and unoccupied conditions | Presence state is reported correctly |
-| SEN-08 | LD2410 | Test different distances and movement conditions | Detection behaviour and false positives are documented |
+| ID | Component | Procedure | Expected result | Status |
+|---|---|---|---|---|
+| SEN-01 | DHT11 | Read repeatedly | Plausible temperature/humidity; invalid read detected | Not Started |
+| SEN-02 | PZEM | Compare readings with suitable reference equipment | Plausible voltage/current/power/energy and confirmed units | Not Started |
+| SEN-03 | mmWave | Test occupied and unoccupied states | Presence output changes as expected | Not Started |
+| SEN-04 | MQ-2 DO | Observe GPIO 19 in normal and threshold conditions | LOW means alert and HIGH means normal for current wiring | Not Started |
+| SEN-05 | MQ-2 AO | Check analog path | Document as unavailable until AO is wired | Blocked |
+| SEN-06 | OLED | Observe all six pages | Home, Environment, Electrical, Energy, Security and MQ-2 render | Not Started |
+| SEN-07 | Buzzer | Trigger relevant firmware conditions | Buzzer follows configured logic | Not Started |
 
-**Important sensor notes:**
-- DHT11 is the current prototype sensor; DHT22 is planned for the final configuration.
-- MQ-2 ADC readings must not be reported as gas concentration in ppm without appropriate calibration.
-- Sensor failures must be represented as unavailable or invalid data, not silently converted into zero.
-- PZEM mains-side testing must use appropriate isolation, enclosure and protection. Mains wiring and live testing must be performed by a qualified person.
+Safety: PZEM mains-side wiring and live testing must be performed by a qualified person using appropriate isolation, enclosure and protection.
+
+MQ-2 DO is a threshold output, not calibrated ppm. Do not use hazardous gas exposure as an informal test method.
 
 ## 4. Firmware Tests
 
-| Test ID | Test procedure | Expected result |
-|---|---|---|
-| FW-01 | Power on the ESP32 | Firmware starts without unexpected reset |
-| FW-02 | Verify sensor initialization | Available sensors initialize correctly |
-| FW-03 | Disconnect a sensor | Firmware continues operating and reports the sensor fault |
-| FW-04 | Verify OLED output | Current readings and system status are displayed |
-| FW-05 | Trigger warning condition | Correct local warning is generated |
-| FW-06 | Trigger alert condition | Buzzer and LED respond correctly |
-| FW-07 | Disconnect Wi-Fi | Local monitoring and alerts continue |
-| FW-08 | Restore Wi-Fi | Communication resumes without requiring an unnecessary manual reset |
+| ID | Procedure | Expected result | Status |
+|---|---|---|---|
+| FW-01 | Power on ESP32 | Stable boot without unexpected reset | Not Started |
+| FW-02 | Build with `pio run` | Build succeeds | Not Started |
+| FW-03 | Upload firmware | Correct board receives firmware | Not Started |
+| FW-04 | Observe serial output | Sensor and system status are reported | Not Started |
+| FW-05 | Disconnect Wi-Fi | Local sensor monitoring and OLED continue | Not Started |
+| FW-06 | Restore Wi-Fi | Cloud communication resumes | Not Started |
+| FW-07 | Stop backend temporarily | Local loop and local alert logic continue | Not Started |
 
-## 5. REST API and Communication Tests
+## 5. Cloud and API Tests
 
-### 5.1 REST communication
+| ID | Procedure | Expected result | Status |
+|---|---|---|---|
+| API-01 | GET `/api/health` | Backend/database health response is correct | Not Started |
+| API-02 | POST telemetry from ESP32 to `/api/sensor` | Backend accepts and stores record | Not Started |
+| API-03 | GET `/api/sensor/latest` | Returns newest record | Not Started |
+| API-04 | GET `/api/sensor` | Returns history newest first | Not Started |
+| API-05 | Send optional MQ-2 digital fields | `mq2_digital` and `gas_triggered` persist correctly | Not Started |
+| API-06 | Omit unavailable analog MQ-2 fields | Backend does not treat missing AO as a real measurement | Not Started |
+| API-07 | Interrupt network/backend | Firmware remains operational and handles failed request | Not Started |
 
-| Test ID | Test procedure | Expected result |
-|---|---|---|
-| COM-01 | Connect ESP32 to Wi-Fi | Device obtains network connectivity |
-| COM-02 | Send telemetry to the documented REST endpoint | Backend receives the request |
-| COM-03 | Send valid telemetry JSON | Backend validates and accepts the payload |
-| COM-04 | Send malformed JSON | Backend returns an appropriate error |
-| COM-05 | Send missing required fields | Backend rejects invalid data |
-| COM-06 | Send telemetry with unavailable sensor values | Backend handles null or invalid readings correctly |
-| COM-07 | Submit the same message ID twice | Duplicate handling follows the API contract |
-| COM-08 | Disconnect backend or network | Device handles communication failure safely |
-| COM-09 | Restore backend connectivity | Telemetry transmission resumes according to the retry policy |
+The current integrated route is `/api/sensor`. Do not test `/api/v1/telemetry` as a current feature unless it has been implemented separately.
 
-The existing prototype uses `POST /api/sensor`. The planned versioned API uses `POST /api/v1/telemetry`. Test the actual implemented endpoint and document any migration differences.
+## 6. Database Tests
 
-### 5.2 MQTT communication — planned
+| ID | Procedure | Expected result | Status |
+|---|---|---|---|
+| DB-01 | Submit valid sensor record | New record is inserted | Not Started |
+| DB-02 | Query latest endpoint after insert | Newest record is returned | Not Started |
+| DB-03 | Restart backend and query records | Previously stored records remain available | Not Started |
+| DB-04 | Check timestamp | Database timestamp is present and parseable | Not Started |
+| DB-05 | Test PostgreSQL connectivity | Health endpoint reports database connectivity accurately | Not Started |
+| DB-06 | Test SQLite fallback configuration | Local fallback operates as configured | Not Started |
 
-| Test ID | Test procedure | Expected result |
-|---|---|---|
-| MQTT-01 | Connect device to MQTT broker using TLS | Secure connection is established |
-| MQTT-02 | Publish telemetry to the documented topic | Broker receives the message |
-| MQTT-03 | Publish device status | Status message is received |
-| MQTT-04 | Disconnect the broker | Local monitoring remains operational |
-| MQTT-05 | Restore broker connectivity | Device reconnects according to policy |
-| MQTT-06 | Send equivalent REST and MQTT telemetry | Both transports use the same data contract |
+## 7. Dashboard Tests
 
-Proposed topic structure:
+| ID | Procedure | Expected result | Status |
+|---|---|---|---|
+| UI-01 | Open dashboard | Main dashboard loads | Not Started |
+| UI-02 | Compare displayed readings with latest API record | Values match | Not Started |
+| UI-03 | Open sensor history | Historical records and charts render | Not Started |
+| UI-04 | Disconnect ESP32 but leave backend running | Cloud remains available while device becomes stale/offline after timeout | Not Started |
+| UI-05 | Stop backend | Dashboard indicates API/cloud failure | Not Started |
+| UI-06 | Restore backend and ESP32 | Dashboard recovers on subsequent refresh | Not Started |
+| UI-07 | Inspect MQ-2 display | Digital state and gas alert are represented correctly | Not Started |
 
-- `smartlab/{device_id}/telemetry`
-- `smartlab/{device_id}/status`
-- `smartlab/{device_id}/availability`
+## 8. Timing and Load Tests
 
-## 6. Backend and Database Tests
+Current known timings:
+- DHT11 read: 2,000 ms.
+- OLED refresh: 500 ms.
+- Serial status: 2,000 ms.
+- Cloud upload: approximately 5 seconds, configured in cloud manager.
+- Dashboard refresh: approximately 5 seconds in current App.jsx implementation.
 
-| Test ID | Test procedure | Expected result |
-|---|---|---|
-| DB-01 | Send valid telemetry to Flask | Backend processes the request |
-| DB-02 | Verify SQLite prototype storage | Telemetry is persisted correctly |
-| DB-03 | Restart backend and inspect stored data | Previously stored data remains available |
-| DB-04 | Submit invalid sensor values | Invalid data is rejected or handled according to validation rules |
-| DB-05 | Verify device identification | Telemetry is associated with the correct device |
-| DB-06 | Verify timestamps | Timestamps are stored consistently in UTC |
-| DB-07 | Verify duplicate message handling | Duplicate messages do not create unintended duplicate records |
-| DB-08 | Test PostgreSQL integration | Data is stored and retrieved correctly after migration |
-| DB-09 | Simulate database unavailability | Backend handles the failure without falsely reporting successful persistence |
+Proposed optimization:
+- Evaluate cloud upload at 1,500 ms.
+- Keep DHT11 acquisition at its supported interval and reuse cached readings.
+- Evaluate dashboard polling separately; prefer latest-record endpoint for current status rather than downloading full history every 1.5 seconds.
+- Measure API response time, database insert rate and device stability before adopting the faster cadence.
 
-SQLite is retained for the prototype. PostgreSQL tests apply after the production database integration is implemented.
+At 5-second intervals, nominal upload rate is about 12 records/minute. At 1.5-second intervals, it is about 40 records/minute per device. This is an approximate rate assuming continuous operation.
 
-## 7. Alert and Rule Tests
+| ID | Procedure | Expected result | Status |
+|---|---|---|---|
+| TIM-01 | Measure actual cloud upload interval | Matches configured timer | Not Started |
+| TIM-02 | Run sustained upload test | No resets or unacceptable request failures | Not Started |
+| TIM-03 | Compare 5s and 1.5s backend load | Load remains acceptable | Not Started |
+| TIM-04 | Measure dashboard polling load | No unnecessary history downloads at high frequency | Not Started |
 
-The system must distinguish normal operation, warning conditions and alert conditions.
+## 9. Future Tests
 
-| Test ID | Scenario | Expected result |
-|---|---|---|
-| ALT-01 | Occupied laboratory with normal power consumption | NORMAL |
-| ALT-02 | Unoccupied laboratory with low or idle power consumption | NORMAL |
-| ALT-03 | Unoccupied laboratory with power above the configured idle baseline for the configured duration | WARNING or ALERT according to the rule configuration |
-| ALT-04 | Temperature exceeds the configured threshold | Appropriate temperature warning |
-| ALT-05 | MQ-2 reading exceeds the configured threshold | Appropriate gas/smoke warning |
-| ALT-06 | Multiple warning conditions occur together | All relevant conditions are represented |
-| ALT-07 | Sensor reading becomes invalid | Sensor fault is reported; invalid data does not silently trigger a normal state |
+- MQTT over TLS connection and reconnect.
+- Device authentication.
+- TLS certificate validation.
+- Versioned telemetry endpoint.
+- OTA updates.
+- Advanced alert-event history.
 
-Absence alone must not be treated as proof of energy wastage. The system should evaluate occupancy together with power consumption, baseline and configured duration.
-
-Thresholds must be configurable and documented rather than assumed to be universal values.
-
-## 8. Local Alert and Display Tests
-
-| Test ID | Test procedure | Expected result |
-|---|---|---|
-| LOC-01 | Verify normal operating condition | OLED displays normal status |
-| LOC-02 | Trigger warning | Correct warning appears on OLED |
-| LOC-03 | Trigger alert | Buzzer and LED indicate alert |
-| LOC-04 | Disconnect Wi-Fi during an alert | Local alert continues |
-| LOC-05 | Stop backend during an alert | Local alert continues |
-| LOC-06 | Restore network connectivity | Local monitoring remains stable |
-
-**Critical requirement:** Local safety-related monitoring and alerting must not depend on cloud, broker, database or dashboard availability.
-
-## 9. Dashboard Tests — planned
-
-| Test ID | Test procedure | Expected result |
-|---|---|---|
-| UI-01 | Open dashboard | Current system status is displayed |
-| UI-02 | Verify live sensor values | Values match backend data |
-| UI-03 | Open historical data | Stored readings are displayed |
-| UI-04 | Verify timestamps | Time and date are represented correctly |
-| UI-05 | Simulate API failure | Dashboard displays a clear error or unavailable
+These remain future tests until the corresponding feature is implemented.
