@@ -1,3 +1,4 @@
+
 import { useEffect, useState, useCallback } from "react";
 
 import {
@@ -69,6 +70,20 @@ function formatTime(timestamp) {
     minute: "2-digit",
     second: "2-digit",
   });
+}
+
+// ESP32 uploads data every 5 seconds.
+// If no new reading arrives within 15 seconds, mark it offline.
+const DEVICE_TIMEOUT_MS = 15 * 1000;
+
+function getTimestampMs(timestamp) {
+  if (!timestamp) return NaN;
+
+  const milliseconds = new Date(timestamp).getTime();
+
+  return Number.isFinite(milliseconds)
+    ? milliseconds
+    : NaN;
 }
 
 function isActive(value) {
@@ -254,13 +269,10 @@ function CircuitVisual({
 export default function App() {
   const [latest, setLatest] = useState(null);
 
-  // Existing dashboard chart data
   const [history, setHistory] = useState([]);
 
-  // All records are passed to SensorHistory
   const [allRecords, setAllRecords] = useState([]);
 
-  // Selected sensor history screen
   const [selectedSensor, setSelectedSensor] = useState(null);
 
   const [backendOnline, setBackendOnline] = useState(false);
@@ -296,7 +308,6 @@ export default function App() {
       console.log("Sensor records:", records);
       console.log("Backend health:", health);
 
-      // Store every record for individual sensor history.
       setAllRecords(records);
 
       setBackendOnline(true);
@@ -387,6 +398,24 @@ export default function App() {
 
   const hasRecord = latest !== null;
 
+  // ESP32 status is based on the timestamp of the newest
+  // database record, not the dashboard's fetch time.
+  const latestRecordTime = getTimestampMs(latest?.timestamp);
+
+  const deviceDataAge = Number.isFinite(latestRecordTime)
+    ? Date.now() - latestRecordTime
+    : null;
+
+  const deviceStatusUnknown =
+    !backendOnline ||
+    !hasRecord ||
+    deviceDataAge === null;
+
+  const deviceOnline =
+    !deviceStatusUnknown &&
+    deviceDataAge >= -60 * 1000 &&
+    deviceDataAge <= DEVICE_TIMEOUT_MS;
+
   const temperatureWarning = isActive(
     latest?.temperature_warning
   );
@@ -439,7 +468,6 @@ export default function App() {
   const openSensorHistory = (sensorKey) => {
     setSelectedSensor(sensorKey);
 
-    // Start from the top of the history screen.
     window.scrollTo({
       top: 0,
       behavior: "smooth",
@@ -468,9 +496,7 @@ export default function App() {
   return (
     <div className="app-shell">
 
-      {/* ================================== */}
       {/* SIDEBAR */}
-      {/* ================================== */}
 
       <aside className="sidebar">
 
@@ -552,8 +578,8 @@ export default function App() {
 
             <span>
               {backendOnline
-                ? "Backend connected"
-                : "Backend offline"}
+                ? "Cloud API connected"
+                : "Cloud API offline"}
             </span>
 
           </div>
@@ -565,17 +591,11 @@ export default function App() {
       </aside>
 
 
-      {/* ================================== */}
       {/* MAIN CONTENT */}
-      {/* ================================== */}
 
       <main className="main-content">
 
         {selectedSensor ? (
-
-          // ==================================
-          // INDIVIDUAL SENSOR HISTORY SCREEN
-          // ==================================
 
           <SensorHistory
             sensorKey={selectedSensor}
@@ -584,10 +604,6 @@ export default function App() {
           />
 
         ) : (
-
-          // ==================================
-          // MAIN DASHBOARD SCREEN
-          // ==================================
 
           <>
 
@@ -615,139 +631,156 @@ export default function App() {
                 personStatusUnknown={personStatusUnknown}
               />
 
+              {/* SYSTEM STATUS NOW REFLECTS ESP32 */}
+
               <div
                 className={`connection-badge ${
-                  backendOnline
-                    ? "connected"
-                    : "disconnected"
+                  deviceOnline ? "connected" : "disconnected"
                 }`}
               >
 
-                {backendOnline
+                {deviceOnline
                   ? <Wifi size={17} />
                   : <WifiOff size={17} />}
 
-                {backendOnline
-                  ? "SYSTEM ONLINE"
-                  : "BACKEND OFFLINE"}
+                {!backendOnline
+                  ? "CLOUD OFFLINE"
+                  : deviceStatusUnknown
+                    ? "DEVICE UNKNOWN"
+                    : deviceOnline
+                      ? "SYSTEM ONLINE"
+                      : "DEVICE OFFLINE"}
 
               </div>
 
             </header>
+
+
             {/* ================================== */}
-{/* DASHBOARD SYSTEM OVERVIEW */}
-{/* ================================== */}
+            {/* DASHBOARD SYSTEM OVERVIEW */}
+            {/* ================================== */}
 
-<section className="overview-status-section">
+            <section className="overview-status-section">
 
-  <div className="overview-welcome">
+              <div className="overview-welcome">
 
-    <div>
-      <p className="eyebrow">SYSTEM OVERVIEW</p>
+                <div>
+                  <p className="eyebrow">SYSTEM OVERVIEW</p>
 
-      <h2>Laboratory at a glance</h2>
+                  <h2>Laboratory at a glance</h2>
 
-      <p>
-        Monitor your connected devices and laboratory safety status
-        from one place.
-      </p>
-    </div>
+                  <p>
+                    Monitor your connected devices and laboratory safety status
+                    from one place.
+                  </p>
+                </div>
 
-    <div className="overview-live-indicator">
-      <span className={`status-dot ${backendOnline ? "green" : "red"}`} />
-      {backendOnline ? "CLOUD CONNECTED" : "CLOUD DISCONNECTED"}
-    </div>
+                <div className="overview-live-indicator">
+                  <span className={`status-dot ${backendOnline ? "green" : "red"}`} />
+                  {backendOnline ? "CLOUD CONNECTED" : "CLOUD DISCONNECTED"}
+                </div>
 
-  </div>
-
-
-  <div className="overview-status-grid">
-
-    {/* CLOUD CONNECTION */}
-
-    <div className="overview-status-card">
-
-      <div className="overview-status-icon cyan">
-        <Wifi size={21} />
-      </div>
-
-      <div className="overview-status-content">
-        <span>Cloud API</span>
-
-        <strong className={backendOnline ? "overview-good" : "overview-bad"}>
-          {backendOnline ? "Connected" : "Offline"}
-        </strong>
-
-        <small>Render backend status</small>
-      </div>
-
-    </div>
+              </div>
 
 
-    {/* SENSOR DATA */}
+              <div className="overview-status-grid">
 
-    <div className="overview-status-card">
+                {/* CLOUD CONNECTION */}
 
-      <div className="overview-status-icon purple">
-        <Activity size={21} />
-      </div>
+                <div className="overview-status-card">
 
-      <div className="overview-status-content">
-        <span>Sensor Data</span>
+                  <div className="overview-status-icon cyan">
+                    <Wifi size={21} />
+                  </div>
 
-        <strong className={hasRecord ? "overview-good" : "overview-bad"}>
-          {hasRecord ? "Available" : "No Data"}
-        </strong>
+                  <div className="overview-status-content">
+                    <span>Cloud API</span>
 
-        <small>
-          {lastUpdated
-            ? `Fetched ${lastUpdated.toLocaleTimeString()}`
-            : "Waiting for sensor records"}
-        </small>
-      </div>
+                    <strong className={backendOnline ? "overview-good" : "overview-bad"}>
+                      {backendOnline ? "Connected" : "Offline"}
+                    </strong>
 
-    </div>
+                    <small>Render backend status</small>
+                  </div>
+
+                </div>
 
 
-    {/* GAS SAFETY */}
+                {/* ESP32 DEVICE STATUS */}
 
-    <div className="overview-status-card">
+                <div className="overview-status-card">
 
-      <div className={`overview-status-icon ${
-        gasAlertUnknown
-          ? "orange"
-          : gasTriggered
-            ? "red-icon"
-            : "green"
-      }`}>
-        <Flame size={21} />
-      </div>
+                  <div className="overview-status-icon purple">
+                    <Cpu size={21} />
+                  </div>
 
-      <div className="overview-status-content">
-        <span>Gas Safety</span>
+                  <div className="overview-status-content">
+                    <span>ESP32 Device</span>
 
-        <strong className={
-          gasAlertUnknown
-            ? "overview-neutral"
-            : gasTriggered
-              ? "overview-bad"
-              : "overview-good"
-        }>
-          {gasAlertUnknown
-            ? "Unknown"
-            : gasTriggered
-              ? "Gas Alert"
-              : "Normal"}
-        </strong>
+                    <strong className={
+                      deviceStatusUnknown
+                        ? "overview-neutral"
+                        : deviceOnline
+                          ? "overview-good"
+                          : "overview-bad"
+                    }>
+                      {deviceStatusUnknown
+                        ? "Unknown"
+                        : deviceOnline
+                          ? "Online"
+                          : "Offline"}
+                    </strong>
 
-        <small>MQ-2 digital monitoring</small>
-      </div>
+                    <small>
+                      {deviceStatusUnknown
+                        ? "Waiting for valid device timestamp"
+                        : `Last upload: ${formatTime(latest?.timestamp)}`}
+                    </small>
+                  </div>
 
-    </div>
+                </div>
 
-  </div>
 
-</section>
+                {/* GAS SAFETY */}
+
+                <div className="overview-status-card">
+
+                  <div className={`overview-status-icon ${
+                    gasAlertUnknown
+                      ? "orange"
+                      : gasTriggered
+                        ? "red-icon"
+                        : "green"
+                  }`}>
+                    <Flame size={21} />
+                  </div>
+
+                  <div className="overview-status-content">
+                    <span>Gas Safety</span>
+
+                    <strong className={
+                      gasAlertUnknown
+                        ? "overview-neutral"
+                        : gasTriggered
+                          ? "overview-bad"
+                          : "overview-good"
+                    }>
+                      {gasAlertUnknown
+                        ? "Unknown"
+                        : gasTriggered
+                          ? "Gas Alert"
+                          : "Normal"}
+                    </strong>
+
+                    <small>MQ-2 digital monitoring</small>
+                  </div>
+
+                </div>
+
+              </div>
+
+            </section>
+
 
             {/* CONNECTION ERROR */}
 
