@@ -34,6 +34,9 @@
 #define PZEM_TX_PIN 27
 #define PZEM_ADDRESS 0x01
 
+// MQ-2 Gas Sensor
+#define MQ2_DO_PIN 19
+#define MQ2_ALERT_STATE LOW
+
 // Serial communication
 #define SERIAL_BAUD 115200
-

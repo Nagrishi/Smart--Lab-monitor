@@ -6,6 +6,7 @@
 #include <math.h>
 
 #include "config.h"
+#include "sensor_data.h"
 #include "oled_manager.h"
 #include "wifi_manager.h"
 
@@ -23,7 +24,6 @@ static Adafruit_SSD1306 display(
 static bool displayReady = false;
 
 static const unsigned long PAGE_INTERVAL = 3500;
-
 static const uint8_t PAGE_COUNT = 6;
 
 // ==========================================
@@ -35,11 +35,9 @@ static void drawHeader(const char *title, uint8_t page) {
     display.setTextSize(1);
     display.setTextColor(SSD1306_WHITE);
 
-    // Page title
     display.setCursor(0, 0);
     display.print(title);
 
-    // Live Wi-Fi status
     display.setCursor(76, 0);
 
     if (wifiManagerIsConnected()) {
@@ -48,12 +46,10 @@ static void drawHeader(const char *title, uint8_t page) {
         display.print("W:OFF");
     }
 
-    // Page number
     display.setCursor(108, 0);
     display.print(page + 1);
     display.print("/6");
 
-    // Header separator
     display.drawFastHLine(0, 10, 128, SSD1306_WHITE);
 }
 
@@ -97,15 +93,13 @@ static void drawChibiRobot() {
 
     unsigned long now = millis();
 
-    // Small floating animation
     int floatOffset = (now / 400) % 2;
 
-    // Eyes blink periodically
     bool blink = (now % 2200 < 160);
 
     int y = 19 + floatOffset;
 
-    // Robot body / face
+    // Robot body
     display.drawRoundRect(
         7, y, 45, 32, 9,
         SSD1306_WHITE
@@ -159,7 +153,7 @@ static void drawChibiRobot() {
         );
     }
 
-    // Cute smile
+    // Smile
     display.drawPixel(28, y + 23, SSD1306_WHITE);
     display.drawPixel(29, y + 24, SSD1306_WHITE);
     display.drawPixel(30, y + 23, SSD1306_WHITE);
@@ -201,9 +195,23 @@ static void drawHome(const SensorData &data) {
     bool alarm =
         (data.dhtValid &&
          data.temperature >= TEMP_ALARM_LIMIT) ||
-        (data.presenceValid && !data.presence);
 
-    display.print(alarm ? "ALERT" : "SAFE");
+        (data.presenceValid &&
+         !data.presence) ||
+
+        (data.mq2Valid &&
+         data.gasTriggered);
+
+    if (!data.mq2Valid &&
+        !alarm &&
+        !data.dhtValid) {
+
+        display.print("WAIT");
+
+    } else {
+
+        display.print(alarm ? "ALERT" : "SAFE");
+    }
 
     drawFooter("SMART LAB MONITOR");
 }
@@ -320,6 +328,7 @@ static void drawSecurity(const SensorData &data) {
 
     drawHeader("SECURITY", 4);
 
+    // Presence status
     display.setCursor(2, 16);
     display.print("PRESENCE:");
 
@@ -334,20 +343,46 @@ static void drawSecurity(const SensorData &data) {
         display.print("WAIT");
     }
 
-    // Same conditions as buzzer_manager.cpp
-    bool alarm =
-        (data.dhtValid &&
-         data.temperature >= TEMP_ALARM_LIMIT) ||
-        (data.presenceValid && !data.presence);
+    // Combined alarm status
+    bool highTemperature =
+        data.dhtValid &&
+        data.temperature >= TEMP_ALARM_LIMIT;
 
-    display.setCursor(2, 31);
+    bool noPersonDetected =
+        data.presenceValid &&
+        !data.presence;
+
+    bool gasDetected =
+        data.mq2Valid &&
+        data.gasTriggered;
+
+    bool alarm =
+        highTemperature ||
+        noPersonDetected ||
+        gasDetected;
+
+    display.setCursor(2, 29);
     display.print("BUZZER:");
 
-    display.setCursor(75, 31);
+    display.setCursor(75, 29);
     display.print(alarm ? "ON" : "OFF");
 
-    display.setCursor(2, 44);
-    display.print("TEMP LIMIT: 45C");
+    // Gas status
+    display.setCursor(2, 42);
+    display.print("GAS:");
+
+    display.setCursor(75, 42);
+
+    if (!data.mq2Valid) {
+
+        display.print("WAIT");
+
+    } else {
+
+        display.print(
+            data.gasTriggered ? "ALERT" : "NORMAL"
+        );
+    }
 
     drawFooter(
         alarm ? "WARNING ACTIVE" : "SYSTEM NORMAL"
@@ -358,20 +393,51 @@ static void drawSecurity(const SensorData &data) {
 // PAGE 6: MQ-2 GAS SENSOR
 // ==========================================
 
-static void drawGas() {
+static void drawGas(const SensorData &data) {
 
     drawHeader("GAS MONITOR", 5);
 
-    display.setCursor(5, 18);
+    display.setCursor(5, 16);
     display.print("MQ-2 SENSOR");
 
-    display.setCursor(5, 32);
-    display.print("NOT TESTED");
+    if (!data.mq2Valid) {
 
-    display.setCursor(5, 44);
-    display.print("ADC DIAGNOSIS");
+        display.setCursor(5, 29);
+        display.print("SENSOR WAITING");
 
-    drawFooter("WAITING FOR TEST");
+        display.setCursor(5, 42);
+        display.print("CHECK CONNECTION");
+
+        drawFooter("MQ-2 UNAVAILABLE");
+
+        return;
+    }
+
+    // Digital output
+    display.setCursor(5, 29);
+    display.print("GPIO 19:");
+
+    display.setCursor(75, 29);
+    display.print(data.mq2Digital);
+
+    // Gas detection status
+    display.setCursor(5, 41);
+    display.print("GAS STATUS:");
+
+    display.setCursor(75, 41);
+
+    if (data.gasTriggered) {
+
+        display.print("ALERT!");
+
+        drawFooter("GAS THRESHOLD CROSSED");
+
+    } else {
+
+        display.print("NORMAL");
+
+        drawFooter("AIR STATUS NORMAL");
+    }
 }
 
 // ==========================================
@@ -451,7 +517,7 @@ void oledManagerUpdate(const SensorData &data) {
             break;
 
         case 5:
-            drawGas();
+            drawGas(data);
             break;
     }
 

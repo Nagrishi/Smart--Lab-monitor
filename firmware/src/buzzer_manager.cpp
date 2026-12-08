@@ -2,6 +2,7 @@
 #include <Arduino.h>
 
 #include "config.h"
+#include "sensor_data.h"
 #include "buzzer_manager.h"
 
 // Store current alarm states
@@ -34,11 +35,18 @@ void buzzerManagerUpdate(const SensorData &data) {
         data.presenceValid &&
         !data.presence;
 
-    // Either condition activates the alarm
-    bool alarmActive =
-        highTemperature || noPersonDetected;
+    // Condition 3: MQ-2 gas threshold crossed
+    bool gasDetected =
+        data.mq2Valid &&
+        data.gasTriggered;
 
-    // Save alarm states for other managers
+    // Any condition activates the alarm
+    bool alarmActive =
+        highTemperature ||
+        noPersonDetected ||
+        gasDetected;
+
+    // Save alarm states
     temperatureWarningState = highTemperature;
     alarmActiveState = alarmActive;
 

@@ -26,4 +26,9 @@ struct SensorData {
     float powerFactor = NAN;
 
     bool pzemValid = false;
+
+    // MQ-2 gas sensor
+    int mq2Digital = -1;
+    bool gasTriggered = false;
+    bool mq2Valid = false;
 };

@@ -11,6 +11,7 @@
 #include "oled_manager.h"
 #include "pzem_manager.h"
 #include "buzzer_manager.h"
+#include "mq2_manager.h"
 
 // Shared sensor data
 SensorData sensors;
@@ -47,14 +48,19 @@ void setup() {
 
     // Initialize PZEM
     pzemManagerInit(sensors);
-    
+
+    // Initialize MQ-2
+    mq2ManagerInit();
+
     // Initialize buzzer
     buzzerManagerInit();
+
     Serial.println("System initialization complete");
 
-    // Initialize temporary Wi-Fi provisioning
+    // Initialize Wi-Fi provisioning
     wifiManagerInit();
-    // for cloud
+
+    // Initialize cloud communication
     cloudManagerInit();
 }
 
@@ -73,13 +79,16 @@ void loop() {
     // mmWave continuous monitoring
     mmwaveManagerUpdate(sensors);
 
+    // MQ-2 continuous monitoring
+    mq2ManagerUpdate(sensors);
+
     // Update buzzer alarm
     buzzerManagerUpdate(sensors);
 
-    // Maintain Wi-Fi provisioning and connection state
+    // Maintain Wi-Fi connection
     wifiManagerUpdate();
 
-    // Upload sensor data to Flask backend
+    // Upload sensor data
     cloudManagerUpdate(sensors);
 
     // OLED update every 500 ms
@@ -97,6 +106,7 @@ void loop() {
 
         Serial.println("\n===== SYSTEM STATUS =====");
 
+        // DHT11
         if (sensors.dhtValid) {
 
             Serial.printf(
@@ -114,12 +124,33 @@ void loop() {
             Serial.println("DHT11: ERROR");
         }
 
+        // mmWave
         Serial.print("Presence: ");
 
         Serial.println(
             sensors.presence ? "DETECTED" : "NOT DETECTED"
         );
 
+        // MQ-2
+        if (sensors.mq2Valid) {
+
+            Serial.print("MQ-2 Digital: ");
+            Serial.println(sensors.mq2Digital);
+
+            Serial.print("Gas Status: ");
+
+            Serial.println(
+                sensors.gasTriggered
+                ? "ALERT - GAS THRESHOLD CROSSED"
+                : "NORMAL"
+            );
+
+        } else {
+
+            Serial.println("MQ-2: NOT AVAILABLE");
+        }
+
+        // PZEM
         if (sensors.pzemValid) {
 
             Serial.printf("Voltage: %.2f V\n", sensors.voltage);
@@ -135,4 +166,3 @@ void loop() {
         Serial.println("=========================");
     }
 }
-

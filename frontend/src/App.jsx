@@ -1,4 +1,3 @@
-
 import { useEffect, useState, useCallback } from "react";
 
 import {
@@ -18,6 +17,7 @@ import {
   Clock,
   Flame,
   Radio,
+  ArrowLeft,
 } from "lucide-react";
 
 import {
@@ -35,9 +35,9 @@ import {
   getBackendHealth,
 } from "./services/api";
 
-import "./index.css";
-import "./smart-lab-animations.css";
+import SensorHistory from "./SensorHistory";
 
+import "./smart-lab-animations.css";
 
 // ==========================================
 // FORMAT HELPERS
@@ -55,7 +55,6 @@ function formatValue(value, decimals = 1) {
     : "--";
 }
 
-
 function formatTime(timestamp) {
   if (!timestamp) return "--";
 
@@ -72,11 +71,9 @@ function formatTime(timestamp) {
   });
 }
 
-
 function isActive(value) {
   return Number(value) === 1;
 }
-
 
 function isMissing(value) {
   return value === null || value === undefined || value === "";
@@ -84,7 +81,7 @@ function isMissing(value) {
 
 
 // ==========================================
-// REUSABLE SENSOR CARD
+// REUSABLE CLICKABLE SENSOR CARD
 // ==========================================
 
 function SensorCard({
@@ -95,10 +92,16 @@ function SensorCard({
   color,
   subtitle,
   className = "",
+  onClick,
 }) {
   return (
-    <div className={`sensor-card ${className}`.trim()}>
-
+    <button
+      type="button"
+      className={`sensor-card sensor-card-clickable ${className}`.trim()}
+      onClick={onClick}
+      aria-label={`View ${title} history`}
+      title={`View ${title} history`}
+    >
       <div className="card-heading">
         <span>{title}</span>
 
@@ -116,7 +119,10 @@ function SensorCard({
         {subtitle}
       </div>
 
-    </div>
+      <div className="history-hint">
+        View historical data →
+      </div>
+    </button>
   );
 }
 
@@ -140,7 +146,6 @@ function CircuitVisual({
       className="circuit-visual"
       aria-label="Electronic circuit visualization"
     >
-
       <div className="circuit-grid" />
 
       <svg
@@ -149,7 +154,6 @@ function CircuitVisual({
         role="img"
         aria-label="Animated circuit traces"
       >
-
         <defs>
           <linearGradient
             id="circuitLine"
@@ -206,7 +210,6 @@ function CircuitVisual({
           <path d="M248 115 H272 M260 103 V127" />
           <circle cx="260" cy="115" r="7" />
         </g>
-
       </svg>
 
       <div className="visual-label">
@@ -229,7 +232,6 @@ function CircuitVisual({
               : "No presence detected"
         }
       >
-
         <div className="radar-ring ring-one" />
         <div className="radar-ring ring-two" />
         <div className="radar-ring ring-three" />
@@ -239,45 +241,7 @@ function CircuitVisual({
         {personDetected && (
           <div className="radar-target" />
         )}
-
       </div>
-
-    </div>
-  );
-}
-
-
-// ==========================================
-// STATUS ROW
-// ==========================================
-
-function StatusRow({
-  title,
-  active,
-  activeText,
-  inactiveText,
-  unknown = false,
-}) {
-  return (
-    <div className="status-row">
-
-      <span>{title}</span>
-
-      {unknown ? (
-        <span className="status-pill neutral">
-          Unknown
-        </span>
-      ) : (
-        <span
-          className={`status-pill ${
-            active ? "danger" : "normal"
-          }`}
-        >
-          <span className="status-dot" />
-          {active ? activeText : inactiveText}
-        </span>
-      )}
-
     </div>
   );
 }
@@ -288,10 +252,16 @@ function StatusRow({
 // ==========================================
 
 export default function App() {
-
   const [latest, setLatest] = useState(null);
 
+  // Existing dashboard chart data
   const [history, setHistory] = useState([]);
+
+  // All records are passed to SensorHistory
+  const [allRecords, setAllRecords] = useState([]);
+
+  // Selected sensor history screen
+  const [selectedSensor, setSelectedSensor] = useState(null);
 
   const [backendOnline, setBackendOnline] = useState(false);
 
@@ -309,41 +279,40 @@ export default function App() {
   // ========================================
 
   const loadDashboard = useCallback(async (showLoading = false) => {
-
     if (showLoading) {
       setRefreshing(true);
     }
 
     try {
-
       const [records, health] = await Promise.all([
         getSensorHistory(),
         getBackendHealth(),
       ]);
-  
-      // DEBUGGING LOGS
-      console.log("Sensor records:", records);
-      console.log("Records is array:", Array.isArray(records));
-      console.log("Health response:", health);
-      console.log("Latest record:", records[0]);
 
       if (!Array.isArray(records)) {
         throw new Error("Invalid sensor history response");
       }
 
-      setBackendOnline(true);
+      console.log("Sensor records:", records);
       console.log("Backend health:", health);
+
+      // Store every record for individual sensor history.
+      setAllRecords(records);
+
+      setBackendOnline(true);
 
       // API returns newest record first.
       const newest = records[0] || null;
 
       setLatest(newest);
 
-      // Prepare chronological chart data.
+      // Prepare chronological data for dashboard charts.
       const chartData = records
         .slice(0, 30)
         .reverse()
         .map((record) => ({
+          ...record,
+
           time: formatTime(record.timestamp),
 
           temperature: isMissing(record.temperature)
@@ -358,9 +327,13 @@ export default function App() {
             ? null
             : Number(record.power),
 
-          mq2_adc: isMissing(record.mq2_adc)
+          mq2_digital: isMissing(record.mq2_digital)
             ? null
-            : Number(record.mq2_adc),
+            : Number(record.mq2_digital),
+
+          gas_triggered: isMissing(record.gas_triggered)
+            ? null
+            : Number(record.gas_triggered),
         }));
 
       setHistory(chartData);
@@ -368,20 +341,18 @@ export default function App() {
       setLastUpdated(new Date());
 
       setError("");
-
     } catch (err) {
-  console.error("Dashboard API error:", err);
+      console.error("Dashboard API error:", err);
 
-  setError(
-    err.message || "Unable to load dashboard data"
-  );
-} finally {
+      setBackendOnline(false);
 
+      setError(
+        err.message || "Unable to load dashboard data"
+      );
+    } finally {
       setLoading(false);
-
       setRefreshing(false);
     }
-
   }, []);
 
 
@@ -390,11 +361,9 @@ export default function App() {
   // ========================================
 
   useEffect(() => {
-
     let mounted = true;
 
     const refresh = async () => {
-
       if (!mounted) return;
 
       await loadDashboard();
@@ -402,16 +371,13 @@ export default function App() {
 
     refresh();
 
-    // Refresh sensor data every 5 seconds.
+    // Refresh data every 5 seconds.
     const timer = setInterval(refresh, 5000);
 
     return () => {
-
       mounted = false;
-
       clearInterval(timer);
     };
-
   }, [loadDashboard]);
 
 
@@ -442,19 +408,16 @@ export default function App() {
   // MQ-2 STATUS
   // ========================================
 
+  // This hardware currently uses the MQ-2 digital output (DO).
+  // Analog fields remain in the database for possible future use.
+  const mq2Digital = latest?.mq2_digital;
+
   const mq2Available =
     latest !== null &&
     (
-      !isMissing(latest.mq2_adc) ||
-      !isMissing(latest.mq2_voltage) ||
-      !isMissing(latest.mq2_digital)
+      !isMissing(mq2Digital) ||
+      !isMissing(latest?.gas_triggered)
     );
-
-  const mq2Adc = latest?.mq2_adc;
-
-  const mq2Voltage = latest?.mq2_voltage;
-
-  const mq2Digital = latest?.mq2_digital;
 
   const gasAlertUnknown = isMissing(
     latest?.gas_triggered
@@ -470,11 +433,39 @@ export default function App() {
 
 
   // ========================================
+  // OPEN SENSOR HISTORY
+  // ========================================
+
+  const openSensorHistory = (sensorKey) => {
+    setSelectedSensor(sensorKey);
+
+    // Start from the top of the history screen.
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
+  };
+
+
+  // ========================================
+  // RETURN TO DASHBOARD
+  // ========================================
+
+  const closeSensorHistory = () => {
+    setSelectedSensor(null);
+
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
+  };
+
+
+  // ========================================
   // DASHBOARD UI
   // ========================================
 
   return (
-
     <div className="app-shell">
 
       {/* ================================== */}
@@ -502,27 +493,47 @@ export default function App() {
 
         <nav>
 
-          <a className="nav-item active" href="#overview">
+          <a
+            className={`nav-item ${!selectedSensor ? "active" : ""}`}
+            href="#overview"
+            onClick={closeSensorHistory}
+          >
             <Activity size={19} />
             Overview
           </a>
 
-          <a className="nav-item" href="#environment">
+          <a
+            className="nav-item"
+            href="#environment"
+            onClick={closeSensorHistory}
+          >
             <Thermometer size={19} />
             Environment
           </a>
 
-          <a className="nav-item" href="#gas">
+          <a
+            className="nav-item"
+            href="#gas"
+            onClick={closeSensorHistory}
+          >
             <Flame size={19} />
             Gas Monitoring
           </a>
 
-          <a className="nav-item" href="#energy">
+          <a
+            className="nav-item"
+            href="#energy"
+            onClick={closeSensorHistory}
+          >
             <Zap size={19} />
             Energy
           </a>
 
-          <a className="nav-item" href="#security">
+          <a
+            className="nav-item"
+            href="#security"
+            onClick={closeSensorHistory}
+          >
             <ShieldCheck size={19} />
             Security
           </a>
@@ -560,807 +571,956 @@ export default function App() {
 
       <main className="main-content">
 
-        {/* HEADER */}
+        {selectedSensor ? (
 
-        <header className="topbar">
+          // ==================================
+          // INDIVIDUAL SENSOR HISTORY SCREEN
+          // ==================================
 
-          <div className="topbar-heading">
-
-            <p className="eyebrow">
-              IOT MONITORING PLATFORM
-            </p>
-
-            <h1>Dashboard Overview</h1>
-
-            <p className="header-description">
-              Monitor your laboratory environment, gas levels
-              and electrical parameters.
-            </p>
-
-          </div>
-
-          <CircuitVisual
-            personDetected={personDetected}
-            personStatusUnknown={personStatusUnknown}
+          <SensorHistory
+            sensorKey={selectedSensor}
+            records={allRecords}
+            onBack={closeSensorHistory}
           />
 
-          <div
-            className={`connection-badge ${
-              backendOnline
-                ? "connected"
-                : "disconnected"
-            }`}
-          >
+        ) : (
 
-            {backendOnline
-              ? <Wifi size={17} />
-              : <WifiOff size={17} />}
+          // ==================================
+          // MAIN DASHBOARD SCREEN
+          // ==================================
 
-            {backendOnline
-              ? "SYSTEM ONLINE"
-              : "BACKEND OFFLINE"}
+          <>
 
-          </div>
+            {/* HEADER */}
 
-        </header>
+            <header className="topbar">
 
+              <div className="topbar-heading">
 
-        {/* ================================== */}
-        {/* CONNECTION ERROR */}
-        {/* ================================== */}
+                <p className="eyebrow">
+                  IOT MONITORING PLATFORM
+                </p>
 
-        {error && (
+                <h1>Dashboard Overview</h1>
 
-          <div className="error-banner">
-
-            <WifiOff size={18} />
-
-            {error}. Check your Render backend connection.
-
-          </div>
-
-        )}
-
-
-        {/* ================================== */}
-        {/* LOADING STATUS */}
-        {/* ================================== */}
-
-        {loading && (
-
-          <div className="loading-message">
-
-            <RefreshCw size={18} className="spin" />
-
-            Connecting to cloud database...
-
-          </div>
-
-        )}
-
-
-        {/* ================================== */}
-        {/* MANUAL REFRESH */}
-        {/* ================================== */}
-
-        <div className="section-heading">
-
-          <div>
-            <h2>Live Sensor Dashboard</h2>
-            <p>Cloud sensor data from Render and Supabase</p>
-          </div>
-
-          <button
-            type="button"
-            className="refresh-button"
-            onClick={() => loadDashboard(true)}
-            disabled={refreshing}
-          >
-
-            <RefreshCw
-              size={16}
-              className={refreshing ? "spin" : ""}
-            />
-
-            {refreshing ? "Refreshing..." : "Refresh"}
-
-          </button>
-
-        </div>
-
-
-        {/* ================================== */}
-        {/* ENVIRONMENTAL MONITORING */}
-        {/* ================================== */}
-
-        <section id="environment">
-
-          <div className="section-heading">
-
-            <div>
-              <h2>Environmental Monitoring</h2>
-              <p>Real-time readings from DHT11</p>
-            </div>
-
-            <span className="section-label">
-              DHT11
-            </span>
-
-          </div>
-
-          <div className="sensor-grid">
-
-            <SensorCard
-              title="Temperature"
-              value={formatValue(latest?.temperature)}
-              unit="°C"
-              icon={Thermometer}
-              color="cyan"
-              subtitle="Ambient temperature"
-            />
-
-            <SensorCard
-              title="Humidity"
-              value={formatValue(latest?.humidity)}
-              unit="%"
-              icon={Droplets}
-              color="blue"
-              subtitle="Relative humidity"
-            />
-
-          </div>
-
-        </section>
-
-
-        {/* ================================== */}
-        {/* MQ-2 GAS MONITORING */}
-        {/* ================================== */}
-
-        <section id="gas">
-
-          <div className="section-heading">
-
-            <div>
-              <h2>Gas & Smoke Monitoring</h2>
-
-              <p>
-                MQ-2 analog, digital and gas alert monitoring
-              </p>
-            </div>
-
-            <span className="section-label">
-              MQ-2
-            </span>
-
-          </div>
-
-          <div className="sensor-grid">
-
-            <SensorCard
-              title="Gas Sensor ADC"
-              value={formatValue(mq2Adc, 0)}
-              unit=""
-              icon={Activity}
-              color="orange"
-              subtitle={
-                mq2Available
-                  ? "Raw analog reading"
-                  : "Waiting for MQ-2 sensor"
-              }
-            />
-
-            <SensorCard
-              title="Sensor Voltage"
-              value={formatValue(mq2Voltage, 2)}
-              unit="V"
-              icon={Zap}
-              color="yellow"
-              subtitle={
-                mq2Available
-                  ? "Analog output voltage"
-                  : "No voltage reading available"
-              }
-            />
-
-            <SensorCard
-              title="Digital Output"
-              value={
-                mq2DigitalUnknown
-                  ? "--"
-                  : Number(mq2Digital) === 1
-                    ? "HIGH"
-                    : "LOW"
-              }
-              unit=""
-              icon={Radio}
-              color="purple"
-              subtitle="MQ-2 comparator output"
-            />
-
-          </div>
-
-
-          {/* GAS ALERT STATUS */}
-
-          <div className="security-card gas-status-card">
-
-            <div
-              className={`security-icon ${
-                gasAlertUnknown
-                  ? "orange"
-                  : gasTriggered
-                    ? "red-icon"
-                    : "green"
-              }`}
-            >
-              <Flame size={23} />
-            </div>
-
-            <div>
-
-              <p>Gas Detection Status</p>
-
-              <h3>
-                {gasAlertUnknown
-                  ? "WAITING FOR SENSOR"
-                  : gasTriggered
-                    ? "GAS ALERT"
-                    : "NORMAL"}
-              </h3>
-
-              <span>
-                {gasAlertUnknown
-                  ? "MQ-2 alert data has not been received"
-                  : gasTriggered
-                    ? "Gas alert condition reported by firmware"
-                    : "No gas alert reported by firmware"}
-              </span>
-
-            </div>
-
-            <span
-              className={`status-pill ${
-                gasAlertUnknown
-                  ? "neutral"
-                  : gasTriggered
-                    ? "danger"
-                    : "normal"
-              }`}
-            >
-
-              {gasAlertUnknown
-                ? "NO DATA"
-                : gasTriggered
-                  ? "ALERT"
-                  : "SAFE"}
-
-            </span>
-
-          </div>
-
-          {!mq2Available && (
-
-            <div className="loading-message">
-
-              <Flame size={18} />
-
-              MQ-2 hardware integration is pending.
-              Connect the sensor to receive actual readings.
-
-            </div>
-
-          )}
-
-        </section>
-
-
-        {/* ================================== */}
-        {/* ELECTRICAL MONITORING */}
-        {/* ================================== */}
-
-        <section id="energy">
-
-          <div className="section-heading">
-
-            <div>
-              <h2>Electrical Monitoring</h2>
-
-              <p>
-                Real-time electrical measurements from PZEM-004T
-              </p>
-            </div>
-
-            <span className="section-label">
-              PZEM-004T
-            </span>
-
-          </div>
-
-          <div className="sensor-grid four-columns">
-
-            <SensorCard
-              title="Voltage"
-              value={formatValue(latest?.voltage)}
-              unit="V"
-              icon={Zap}
-              color="yellow"
-              subtitle="Supply voltage"
-            />
-
-            <SensorCard
-              title="Current"
-              value={formatValue(latest?.current, 3)}
-              unit="A"
-              icon={Activity}
-              color="purple"
-              subtitle="Load current"
-            />
-
-            <SensorCard
-              title="Power"
-              value={formatValue(latest?.power)}
-              unit="W"
-              icon={Gauge}
-              color="green"
-              subtitle="Active power"
-              className="power-card"
-            />
-
-            <SensorCard
-              title="Energy"
-              value={formatValue(latest?.energy, 3)}
-              unit="kWh"
-              icon={Zap}
-              color="orange"
-              subtitle="Accumulated energy"
-            />
-
-          </div>
-
-          <div className="sensor-grid">
-
-            <SensorCard
-              title="Frequency"
-              value={formatValue(latest?.frequency, 2)}
-              unit="Hz"
-              icon={Activity}
-              color="cyan"
-              subtitle="Supply frequency"
-            />
-
-            <SensorCard
-              title="Power Factor"
-              value={formatValue(latest?.power_factor, 2)}
-              unit=""
-              icon={Gauge}
-              color="blue"
-              subtitle="Electrical power factor"
-            />
-
-          </div>
-
-        </section>
-
-
-        {/* ================================== */}
-        {/* SECURITY & ALARM MONITORING */}
-        {/* ================================== */}
-
-        <section id="security">
-
-          <div className="section-heading">
-
-            <div>
-              <h2>Security & Alarm Monitoring</h2>
-              <p>mmWave presence and alarm states</p>
-            </div>
-
-            <span className="section-label">
-              SAFETY
-            </span>
-
-          </div>
-
-          <div className="security-grid">
-
-            {/* HUMAN PRESENCE */}
-
-            <div className="security-card">
-
-              <div className="security-icon cyan">
-                <Users size={23} />
-              </div>
-
-              <div>
-
-                <p>Human Presence</p>
-
-                <h3>
-                  {personStatusUnknown
-                    ? "Unknown"
-                    : personDetected
-                      ? "Detected"
-                      : "Not detected"}
-                </h3>
-
-                <span>mmWave sensor</span>
+                <p className="header-description">
+                  Monitor your laboratory environment, gas levels
+                  and electrical parameters.
+                </p>
 
               </div>
 
-              <span
-                className={`status-pill ${
-                  personStatusUnknown
-                    ? "neutral"
-                    : personDetected
-                      ? "normal"
-                      : "danger"
-                }`}
-              >
-
-                {personStatusUnknown
-                  ? "NO DATA"
-                  : personDetected
-                    ? "PRESENT"
-                    : "ABSENT"}
-
-              </span>
-
-            </div>
-
-
-            {/* TEMPERATURE WARNING */}
-
-            <div className="security-card">
+              <CircuitVisual
+                personDetected={personDetected}
+                personStatusUnknown={personStatusUnknown}
+              />
 
               <div
-                className={`security-icon ${
-                  temperatureWarning
-                    ? "red-icon"
-                    : "green"
+                className={`connection-badge ${
+                  backendOnline
+                    ? "connected"
+                    : "disconnected"
                 }`}
               >
 
-                {temperatureWarning
-                  ? <ShieldAlert size={23} />
-                  : <ShieldCheck size={23} />}
+                {backendOnline
+                  ? <Wifi size={17} />
+                  : <WifiOff size={17} />}
+
+                {backendOnline
+                  ? "SYSTEM ONLINE"
+                  : "BACKEND OFFLINE"}
 
               </div>
+
+            </header>
+            {/* ================================== */}
+{/* DASHBOARD SYSTEM OVERVIEW */}
+{/* ================================== */}
+
+<section className="overview-status-section">
+
+  <div className="overview-welcome">
+
+    <div>
+      <p className="eyebrow">SYSTEM OVERVIEW</p>
+
+      <h2>Laboratory at a glance</h2>
+
+      <p>
+        Monitor your connected devices and laboratory safety status
+        from one place.
+      </p>
+    </div>
+
+    <div className="overview-live-indicator">
+      <span className={`status-dot ${backendOnline ? "green" : "red"}`} />
+      {backendOnline ? "CLOUD CONNECTED" : "CLOUD DISCONNECTED"}
+    </div>
+
+  </div>
+
+
+  <div className="overview-status-grid">
+
+    {/* CLOUD CONNECTION */}
+
+    <div className="overview-status-card">
+
+      <div className="overview-status-icon cyan">
+        <Wifi size={21} />
+      </div>
+
+      <div className="overview-status-content">
+        <span>Cloud API</span>
+
+        <strong className={backendOnline ? "overview-good" : "overview-bad"}>
+          {backendOnline ? "Connected" : "Offline"}
+        </strong>
+
+        <small>Render backend status</small>
+      </div>
+
+    </div>
+
+
+    {/* SENSOR DATA */}
+
+    <div className="overview-status-card">
+
+      <div className="overview-status-icon purple">
+        <Activity size={21} />
+      </div>
+
+      <div className="overview-status-content">
+        <span>Sensor Data</span>
+
+        <strong className={hasRecord ? "overview-good" : "overview-bad"}>
+          {hasRecord ? "Available" : "No Data"}
+        </strong>
+
+        <small>
+          {lastUpdated
+            ? `Fetched ${lastUpdated.toLocaleTimeString()}`
+            : "Waiting for sensor records"}
+        </small>
+      </div>
+
+    </div>
+
+
+    {/* GAS SAFETY */}
+
+    <div className="overview-status-card">
+
+      <div className={`overview-status-icon ${
+        gasAlertUnknown
+          ? "orange"
+          : gasTriggered
+            ? "red-icon"
+            : "green"
+      }`}>
+        <Flame size={21} />
+      </div>
+
+      <div className="overview-status-content">
+        <span>Gas Safety</span>
+
+        <strong className={
+          gasAlertUnknown
+            ? "overview-neutral"
+            : gasTriggered
+              ? "overview-bad"
+              : "overview-good"
+        }>
+          {gasAlertUnknown
+            ? "Unknown"
+            : gasTriggered
+              ? "Gas Alert"
+              : "Normal"}
+        </strong>
+
+        <small>MQ-2 digital monitoring</small>
+      </div>
+
+    </div>
+
+  </div>
+
+</section>
+
+            {/* CONNECTION ERROR */}
+
+            {error && (
+
+              <div className="error-banner">
+
+                <WifiOff size={18} />
+
+                {error}. Check your Render backend connection.
+
+              </div>
+
+            )}
+
+
+            {/* LOADING STATUS */}
+
+            {loading && (
+
+              <div className="loading-message">
+
+                <RefreshCw size={18} className="spin" />
+
+                Connecting to cloud database...
+
+              </div>
+
+            )}
+
+
+            {/* MANUAL REFRESH */}
+
+            <div className="section-heading">
 
               <div>
-
-                <p>Temperature Warning</p>
-
-                <h3>
-                  {temperatureWarning
-                    ? "ALERT"
-                    : "NORMAL"}
-                </h3>
-
-                <span>Threshold: 45°C</span>
-
+                <h2>Live Sensor Dashboard</h2>
+                <p>Cloud sensor data from Render and Supabase</p>
               </div>
 
-              <span
-                className={`status-pill ${
-                  temperatureWarning
-                    ? "danger"
-                    : "normal"
-                }`}
+              <button
+                type="button"
+                className="refresh-button"
+                onClick={() => loadDashboard(true)}
+                disabled={refreshing}
               >
 
-                {temperatureWarning
-                  ? "WARNING"
-                  : "SAFE"}
+                <RefreshCw
+                  size={16}
+                  className={refreshing ? "spin" : ""}
+                />
 
-              </span>
+                {refreshing ? "Refreshing..." : "Refresh"}
 
-            </div>
-
-
-            {/* BUZZER */}
-
-            <div className="security-card">
-
-              <div
-                className={`security-icon ${
-                  buzzerOn
-                    ? "red-icon"
-                    : "green"
-                }`}
-              >
-                <Volume2 size={23} />
-              </div>
-
-              <div>
-
-                <p>Buzzer Status</p>
-
-                <h3>
-                  {buzzerOn ? "ACTIVE" : "OFF"}
-                </h3>
-
-                <span>Alarm output</span>
-
-              </div>
-
-              <span
-                className={`status-pill ${
-                  buzzerOn
-                    ? "danger"
-                    : "normal"
-                }`}
-              >
-
-                {buzzerOn ? "ON" : "OFF"}
-
-              </span>
+              </button>
 
             </div>
 
-          </div>
 
-        </section>
+            {/* ================================== */}
+            {/* ENVIRONMENTAL MONITORING */}
+            {/* ================================== */}
 
+            <section id="environment">
 
-        {/* ================================== */}
-        {/* SENSOR HISTORY */}
-        {/* ================================== */}
-
-        <section>
-
-          <div className="section-heading">
-
-            <div>
-              <h2>Sensor History</h2>
-              <p>Last 30 available database records</p>
-            </div>
-
-            <span className="section-label">
-              HISTORY
-            </span>
-
-          </div>
-
-          <div className="charts-grid">
-
-            {/* TEMPERATURE CHART */}
-
-            <div className="chart-card">
-
-              <div className="chart-heading">
+              <div className="section-heading">
 
                 <div>
-                  <h3>Temperature Trend</h3>
-                  <p>Historical temperature readings</p>
+                  <h2>Environmental Monitoring</h2>
+                  <p>Real-time readings from DHT11</p>
                 </div>
 
-                <Thermometer size={20} />
+                <span className="section-label">
+                  DHT11
+                </span>
 
               </div>
 
-              <ResponsiveContainer width="100%" height={250}>
+              <div className="sensor-grid">
 
-                <LineChart data={history}>
+                <SensorCard
+                  title="Temperature"
+                  value={formatValue(latest?.temperature)}
+                  unit="°C"
+                  icon={Thermometer}
+                  color="cyan"
+                  subtitle="Ambient temperature"
+                  onClick={() => openSensorHistory("temperature")}
+                />
 
-                  <CartesianGrid
-                    stroke="#263548"
-                    strokeDasharray="4 4"
-                  />
+                <SensorCard
+                  title="Humidity"
+                  value={formatValue(latest?.humidity)}
+                  unit="%"
+                  icon={Droplets}
+                  color="blue"
+                  subtitle="Relative humidity"
+                  onClick={() => openSensorHistory("humidity")}
+                />
 
-                  <XAxis
-                    dataKey="time"
-                    stroke="#8393a8"
-                    tick={{ fontSize: 11 }}
-                  />
+              </div>
 
-                  <YAxis
-                    stroke="#8393a8"
-                    tick={{ fontSize: 11 }}
-                    domain={["auto", "auto"]}
-                  />
-
-                  <Tooltip
-                    contentStyle={{
-                      background: "#111c2b",
-                      border: "1px solid #334155",
-                      borderRadius: "10px",
-                    }}
-                  />
-
-                  <Line
-                    type="monotone"
-                    dataKey="temperature"
-                    name="Temperature"
-                    stroke="#38bdf8"
-                    strokeWidth={2.5}
-                    dot={false}
-                    connectNulls={false}
-                  />
-
-                </LineChart>
-
-              </ResponsiveContainer>
-
-            </div>
+            </section>
 
 
-            {/* POWER CHART */}
+            {/* ================================== */}
+            {/* MQ-2 GAS MONITORING */}
+            {/* ================================== */}
 
-            <div className="chart-card">
+            <section id="gas">
 
-              <div className="chart-heading">
+              <div className="section-heading">
 
                 <div>
-                  <h3>Power Trend</h3>
-                  <p>Historical active power readings</p>
+                  <h2>Gas & Smoke Monitoring</h2>
+
+                  <p>
+                    MQ-2 digital output and gas alert monitoring
+                  </p>
                 </div>
 
-                <Zap size={20} />
+                <span className="section-label">
+                  MQ-2
+                </span>
 
               </div>
 
-              <ResponsiveContainer width="100%" height={250}>
+              <div className="sensor-grid">
 
-                <LineChart data={history}>
+                <SensorCard
+                  title="Digital Output"
+                  value={
+                    mq2DigitalUnknown
+                      ? "--"
+                      : Number(mq2Digital) === 1
+                        ? "HIGH"
+                        : "LOW"
+                  }
+                  unit=""
+                  icon={Radio}
+                  color="purple"
+                  subtitle={
+                    mq2DigitalUnknown
+                      ? "Waiting for MQ-2 digital output"
+                      : "GPIO 19 comparator output"
+                  }
+                  onClick={() => openSensorHistory("mq2_digital")}
+                />
 
-                  <CartesianGrid
-                    stroke="#263548"
-                    strokeDasharray="4 4"
-                  />
+                <SensorCard
+                  title="Gas Detection"
+                  value={
+                    gasAlertUnknown
+                      ? "WAIT"
+                      : gasTriggered
+                        ? "ALERT"
+                        : "NORMAL"
+                  }
+                  unit=""
+                  icon={Flame}
+                  color={
+                    gasAlertUnknown
+                      ? "orange"
+                      : gasTriggered
+                        ? "orange"
+                        : "green"
+                  }
+                  subtitle="Digital threshold detection"
+                  onClick={() => openSensorHistory("gas_triggered")}
+                />
 
-                  <XAxis
-                    dataKey="time"
-                    stroke="#8393a8"
-                    tick={{ fontSize: 11 }}
-                  />
-
-                  <YAxis
-                    stroke="#8393a8"
-                    tick={{ fontSize: 11 }}
-                  />
-
-                  <Tooltip
-                    contentStyle={{
-                      background: "#111c2b",
-                      border: "1px solid #334155",
-                      borderRadius: "10px",
-                    }}
-                  />
-
-                  <Line
-                    type="monotone"
-                    dataKey="power"
-                    name="Power"
-                    stroke="#34d399"
-                    strokeWidth={2.5}
-                    dot={false}
-                    connectNulls={false}
-                  />
-
-                </LineChart>
-
-              </ResponsiveContainer>
-
-            </div>
+              </div>
 
 
-            {/* MQ-2 GAS CHART */}
+              {/* GAS ALERT STATUS */}
 
-            <div className="chart-card">
+              <div className="security-card gas-status-card">
 
-              <div className="chart-heading">
+                <div
+                  className={`security-icon ${
+                    gasAlertUnknown
+                      ? "orange"
+                      : gasTriggered
+                        ? "red-icon"
+                        : "green"
+                  }`}
+                >
+                  <Flame size={23} />
+                </div>
 
                 <div>
-                  <h3>MQ-2 Gas Sensor Trend</h3>
-                  <p>Historical raw ADC readings</p>
+
+                  <p>Gas Detection Status</p>
+
+                  <h3>
+                    {gasAlertUnknown
+                      ? "WAITING FOR SENSOR"
+                      : gasTriggered
+                        ? "GAS ALERT"
+                        : "NORMAL"}
+                  </h3>
+
+                  <span>
+                    {gasAlertUnknown
+                      ? "MQ-2 alert data has not been received"
+                      : gasTriggered
+                        ? "Gas alert condition reported by firmware"
+                        : "No gas alert reported by firmware"}
+                  </span>
+
                 </div>
 
-                <Flame size={20} />
+                <span
+                  className={`status-pill ${
+                    gasAlertUnknown
+                      ? "neutral"
+                      : gasTriggered
+                        ? "danger"
+                        : "normal"
+                  }`}
+                >
+
+                  {gasAlertUnknown
+                    ? "NO DATA"
+                    : gasTriggered
+                      ? "ALERT"
+                      : "SAFE"}
+
+                </span>
 
               </div>
 
-              {history.some(
-                (record) => record.mq2_adc !== null
-              ) ? (
-
-                <ResponsiveContainer width="100%" height={250}>
-
-                  <LineChart data={history}>
-
-                    <CartesianGrid
-                      stroke="#263548"
-                      strokeDasharray="4 4"
-                    />
-
-                    <XAxis
-                      dataKey="time"
-                      stroke="#8393a8"
-                      tick={{ fontSize: 11 }}
-                    />
-
-                    <YAxis
-                      stroke="#8393a8"
-                      tick={{ fontSize: 11 }}
-                    />
-
-                    <Tooltip
-                      contentStyle={{
-                        background: "#111c2b",
-                        border: "1px solid #334155",
-                        borderRadius: "10px",
-                      }}
-                    />
-
-                    <Line
-                      type="monotone"
-                      dataKey="mq2_adc"
-                      name="MQ-2 ADC"
-                      stroke="#f59e0b"
-                      strokeWidth={2.5}
-                      dot={false}
-                      connectNulls={false}
-                    />
-
-                  </LineChart>
-
-                </ResponsiveContainer>
-
-              ) : (
+              {!mq2Available && (
 
                 <div className="loading-message">
+
                   <Flame size={18} />
-                  Waiting for actual MQ-2 readings.
-                  The chart will appear when sensor data is received.
+
+                  Waiting for MQ-2 digital readings.
+                  Check the sensor connection and backend payload.
+
                 </div>
 
               )}
 
-            </div>
-
-          </div>
-
-        </section>
+            </section>
 
 
-        {/* ================================== */}
-        {/* FOOTER */}
-        {/* ================================== */}
+            {/* ================================== */}
+            {/* ELECTRICAL MONITORING */}
+            {/* ================================== */}
 
-        <footer className="dashboard-footer">
+            <section id="energy">
 
-          <div>
-            <Cpu size={16} />
-            Smart Lab Monitor
-          </div>
+              <div className="section-heading">
 
-          <div>
-            <Clock size={15} />
+                <div>
+                  <h2>Electrical Monitoring</h2>
 
-            Last updated:{" "}
+                  <p>
+                    Real-time electrical measurements from PZEM-004T
+                  </p>
+                </div>
 
-            {lastUpdated
-              ? lastUpdated.toLocaleTimeString()
-              : "--"}
-          </div>
+                <span className="section-label">
+                  PZEM-004T
+                </span>
 
-          <div>
+              </div>
 
-            <span
-              className={`status-dot ${
-                backendOnline
-                  ? "green"
-                  : "red"
-              }`}
-            />
+              <div className="sensor-grid four-columns">
 
-            {hasRecord
-              ? `Record #${latest.id}`
-              : "No sensor records"}
+                <SensorCard
+                  title="Voltage"
+                  value={formatValue(latest?.voltage)}
+                  unit="V"
+                  icon={Zap}
+                  color="yellow"
+                  subtitle="Supply voltage"
+                  onClick={() => openSensorHistory("voltage")}
+                />
 
-          </div>
+                <SensorCard
+                  title="Current"
+                  value={formatValue(latest?.current, 3)}
+                  unit="A"
+                  icon={Activity}
+                  color="purple"
+                  subtitle="Load current"
+                  onClick={() => openSensorHistory("current")}
+                />
 
-        </footer>
+                <SensorCard
+                  title="Power"
+                  value={formatValue(latest?.power)}
+                  unit="W"
+                  icon={Gauge}
+                  color="green"
+                  subtitle="Active power"
+                  className="power-card"
+                  onClick={() => openSensorHistory("power")}
+                />
+
+                <SensorCard
+                  title="Energy"
+                  value={formatValue(latest?.energy, 3)}
+                  unit="kWh"
+                  icon={Zap}
+                  color="orange"
+                  subtitle="Accumulated energy"
+                  onClick={() => openSensorHistory("energy")}
+                />
+
+              </div>
+
+              <div className="sensor-grid">
+
+                <SensorCard
+                  title="Frequency"
+                  value={formatValue(latest?.frequency, 2)}
+                  unit="Hz"
+                  icon={Activity}
+                  color="cyan"
+                  subtitle="Supply frequency"
+                  onClick={() => openSensorHistory("frequency")}
+                />
+
+                <SensorCard
+                  title="Power Factor"
+                  value={formatValue(latest?.power_factor, 2)}
+                  unit=""
+                  icon={Gauge}
+                  color="blue"
+                  subtitle="Electrical power factor"
+                  onClick={() => openSensorHistory("power_factor")}
+                />
+
+              </div>
+
+            </section>
+
+
+            {/* ================================== */}
+            {/* SECURITY & ALARM MONITORING */}
+            {/* ================================== */}
+
+            <section id="security">
+
+              <div className="section-heading">
+
+                <div>
+                  <h2>Security & Alarm Monitoring</h2>
+                  <p>mmWave presence and alarm states</p>
+                </div>
+
+                <span className="section-label">
+                  SAFETY
+                </span>
+
+              </div>
+
+              <div className="security-grid">
+
+                {/* HUMAN PRESENCE */}
+
+                <div className="security-card">
+
+                  <div className="security-icon cyan">
+                    <Users size={23} />
+                  </div>
+
+                  <div>
+
+                    <p>Human Presence</p>
+
+                    <h3>
+                      {personStatusUnknown
+                        ? "Unknown"
+                        : personDetected
+                          ? "Detected"
+                          : "Not detected"}
+                    </h3>
+
+                    <span>mmWave sensor</span>
+
+                  </div>
+
+                  <span
+                    className={`status-pill ${
+                      personStatusUnknown
+                        ? "neutral"
+                        : personDetected
+                          ? "normal"
+                          : "danger"
+                    }`}
+                  >
+
+                    {personStatusUnknown
+                      ? "NO DATA"
+                      : personDetected
+                        ? "PRESENT"
+                        : "ABSENT"}
+
+                  </span>
+
+                </div>
+
+
+                {/* TEMPERATURE WARNING */}
+
+                <div className="security-card">
+
+                  <div
+                    className={`security-icon ${
+                      temperatureWarning
+                        ? "red-icon"
+                        : "green"
+                    }`}
+                  >
+
+                    {temperatureWarning
+                      ? <ShieldAlert size={23} />
+                      : <ShieldCheck size={23} />}
+
+                  </div>
+
+                  <div>
+
+                    <p>Temperature Warning</p>
+
+                    <h3>
+                      {temperatureWarning
+                        ? "ALERT"
+                        : "NORMAL"}
+                    </h3>
+
+                    <span>Threshold: 45°C</span>
+
+                  </div>
+
+                  <span
+                    className={`status-pill ${
+                      temperatureWarning
+                        ? "danger"
+                        : "normal"
+                    }`}
+                  >
+
+                    {temperatureWarning
+                      ? "WARNING"
+                      : "SAFE"}
+
+                  </span>
+
+                </div>
+
+
+                {/* BUZZER */}
+
+                <div className="security-card">
+
+                  <div
+                    className={`security-icon ${
+                      buzzerOn
+                        ? "red-icon"
+                        : "green"
+                    }`}
+                  >
+                    <Volume2 size={23} />
+                  </div>
+
+                  <div>
+
+                    <p>Buzzer Status</p>
+
+                    <h3>
+                      {buzzerOn ? "ACTIVE" : "OFF"}
+                    </h3>
+
+                    <span>Alarm output</span>
+
+                  </div>
+
+                  <span
+                    className={`status-pill ${
+                      buzzerOn
+                        ? "danger"
+                        : "normal"
+                    }`}
+                  >
+
+                    {buzzerOn ? "ON" : "OFF"}
+
+                  </span>
+
+                </div>
+
+              </div>
+
+            </section>
+
+
+            {/* ================================== */}
+            {/* SENSOR HISTORY CHARTS */}
+            {/* ================================== */}
+
+            <section>
+
+              <div className="section-heading">
+
+                <div>
+                  <h2>Sensor History</h2>
+                  <p>Last 30 available database records</p>
+                </div>
+
+                <span className="section-label">
+                  HISTORY
+                </span>
+
+              </div>
+
+              <div className="charts-grid">
+
+                {/* TEMPERATURE CHART */}
+
+                <div className="chart-card">
+
+                  <div className="chart-heading">
+
+                    <div>
+                      <h3>Temperature Trend</h3>
+                      <p>Historical temperature readings</p>
+                    </div>
+
+                    <Thermometer size={20} />
+
+                  </div>
+
+                  <ResponsiveContainer width="100%" height={250}>
+
+                    <LineChart data={history}>
+
+                      <CartesianGrid
+                        stroke="#263548"
+                        strokeDasharray="4 4"
+                      />
+
+                      <XAxis
+                        dataKey="time"
+                        stroke="#8393a8"
+                        tick={{ fontSize: 11 }}
+                      />
+
+                      <YAxis
+                        stroke="#8393a8"
+                        tick={{ fontSize: 11 }}
+                        domain={["auto", "auto"]}
+                      />
+
+                      <Tooltip
+                        contentStyle={{
+                          background: "#111c2b",
+                          border: "1px solid #334155",
+                          borderRadius: "10px",
+                        }}
+                      />
+
+                      <Line
+                        type="monotone"
+                        dataKey="temperature"
+                        name="Temperature"
+                        stroke="#38bdf8"
+                        strokeWidth={2.5}
+                        dot={false}
+                        connectNulls={false}
+                      />
+
+                    </LineChart>
+
+                  </ResponsiveContainer>
+
+                </div>
+
+
+                {/* POWER CHART */}
+
+                <div className="chart-card">
+
+                  <div className="chart-heading">
+
+                    <div>
+                      <h3>Power Trend</h3>
+                      <p>Historical active power readings</p>
+                    </div>
+
+                    <Zap size={20} />
+
+                  </div>
+
+                  <ResponsiveContainer width="100%" height={250}>
+
+                    <LineChart data={history}>
+
+                      <CartesianGrid
+                        stroke="#263548"
+                        strokeDasharray="4 4"
+                      />
+
+                      <XAxis
+                        dataKey="time"
+                        stroke="#8393a8"
+                        tick={{ fontSize: 11 }}
+                      />
+
+                      <YAxis
+                        stroke="#8393a8"
+                        tick={{ fontSize: 11 }}
+                      />
+
+                      <Tooltip
+                        contentStyle={{
+                          background: "#111c2b",
+                          border: "1px solid #334155",
+                          borderRadius: "10px",
+                        }}
+                      />
+
+                      <Line
+                        type="monotone"
+                        dataKey="power"
+                        name="Power"
+                        stroke="#34d399"
+                        strokeWidth={2.5}
+                        dot={false}
+                        connectNulls={false}
+                      />
+
+                    </LineChart>
+
+                  </ResponsiveContainer>
+
+                </div>
+
+
+                {/* MQ-2 GAS ALERT CHART */}
+
+                <div className="chart-card">
+
+                  <div className="chart-heading">
+
+                    <div>
+                      <h3>MQ-2 Gas Alert History</h3>
+                      <p>Digital gas detection status (0 = Normal, 1 = Alert)</p>
+                    </div>
+
+                    <Flame size={20} />
+
+                  </div>
+
+                  {history.some(
+                    (record) => record.gas_triggered !== null
+                  ) ? (
+
+                    <ResponsiveContainer width="100%" height={250}>
+
+                      <LineChart data={history}>
+
+                        <CartesianGrid
+                          stroke="#263548"
+                          strokeDasharray="4 4"
+                        />
+
+                        <XAxis
+                          dataKey="time"
+                          stroke="#8393a8"
+                          tick={{ fontSize: 11 }}
+                        />
+
+                        <YAxis
+                          stroke="#8393a8"
+                          tick={{ fontSize: 11 }}
+                          domain={[0, 1]}
+                          ticks={[0, 1]}
+                          tickFormatter={(value) =>
+                            Number(value) === 1 ? "ALERT" : "NORMAL"
+                          }
+                        />
+
+                        <Tooltip
+                          contentStyle={{
+                            background: "#111c2b",
+                            border: "1px solid #334155",
+                            borderRadius: "10px",
+                          }}
+                          formatter={(value) => [
+                            Number(value) === 1 ? "ALERT" : "NORMAL",
+                            "Gas status",
+                          ]}
+                        />
+
+                        <Line
+                          type="stepAfter"
+                          dataKey="gas_triggered"
+                          name="Gas status"
+                          stroke="#f59e0b"
+                          strokeWidth={2.5}
+                          dot={false}
+                          connectNulls={false}
+                        />
+
+                      </LineChart>
+
+                    </ResponsiveContainer>
+
+                  ) : (
+
+                    <div className="loading-message">
+                      <Flame size={18} />
+                      Waiting for MQ-2 gas alert data.
+                      The chart will appear when readings are received.
+                    </div>
+
+                  )}
+
+                </div>
+
+              </div>
+
+            </section>
+
+
+            {/* ================================== */}
+            {/* FOOTER */}
+            {/* ================================== */}
+
+            <footer className="dashboard-footer">
+
+              <div>
+                <Cpu size={16} />
+                Smart Lab Monitor
+              </div>
+
+              <div>
+                <Clock size={15} />
+
+                Last updated:{" "}
+
+                {lastUpdated
+                  ? lastUpdated.toLocaleTimeString()
+                  : "--"}
+              </div>
+
+              <div>
+
+                <span
+                  className={`status-dot ${
+                    backendOnline
+                      ? "green"
+                      : "red"
+                  }`}
+                />
+
+                {hasRecord
+                  ? `Record #${latest.id}`
+                  : "No sensor records"}
+
+              </div>
+
+            </footer>
+
+          </>
+
+        )}
 
       </main>
 

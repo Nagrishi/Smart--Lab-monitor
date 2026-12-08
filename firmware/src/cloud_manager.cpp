@@ -53,27 +53,22 @@ void cloudManagerUpdate(const SensorData &data) {
 
     unsigned long now = millis();
 
-    // --------------------------------------
-    // CHECK UPLOAD INTERVAL
-    // --------------------------------------
-
+    // Check upload interval
     if (now - lastUploadTime < UPLOAD_INTERVAL) {
         return;
     }
 
-    // --------------------------------------
-    // CHECK WIFI CONNECTION
-    // --------------------------------------
-
+    // Check Wi-Fi connection
     if (!wifiManagerIsConnected()) {
-        Serial.println("Cloud upload skipped: WiFi disconnected");
+
+        Serial.println(
+            "Cloud upload skipped: WiFi disconnected"
+        );
+
         return;
     }
 
-    // --------------------------------------
-    // CHECK DHT11 DATA
-    // --------------------------------------
-
+    // Check DHT11 data
     if (!data.dhtValid) {
 
         Serial.println(
@@ -83,7 +78,6 @@ void cloudManagerUpdate(const SensorData &data) {
         return;
     }
 
-    // Update upload timer
     lastUploadTime = now;
 
 
@@ -93,11 +87,8 @@ void cloudManagerUpdate(const SensorData &data) {
 
     WiFiClientSecure client;
 
-    // TEMPORARY TESTING ONLY:
-    // Disables server certificate verification.
-    // Replace with proper certificate validation
-    // before production deployment.
-
+    // Temporary testing only.
+    // Use certificate validation in production.
     client.setInsecure();
 
     HTTPClient http;
@@ -130,7 +121,7 @@ void cloudManagerUpdate(const SensorData &data) {
 
     String payload;
 
-    payload.reserve(350);
+    payload.reserve(450);
 
     payload = "{";
 
@@ -187,6 +178,23 @@ void cloudManagerUpdate(const SensorData &data) {
 
 
     // --------------------------------------
+    // MQ-2 GAS SENSOR DATA
+    // --------------------------------------
+
+    if (data.mq2Valid) {
+
+        payload += ",\"mq2_digital\":";
+        payload += String(data.mq2Digital);
+
+        payload += ",\"gas_triggered\":";
+
+        payload += data.gasTriggered
+            ? "true"
+            : "false";
+    }
+
+
+    // --------------------------------------
     // TEMPERATURE WARNING
     // --------------------------------------
 
@@ -233,8 +241,21 @@ void cloudManagerUpdate(const SensorData &data) {
     Serial.print("Humidity: ");
     Serial.println(data.humidity);
 
-    Serial.println("Sending HTTPS POST request...");
+    if (data.mq2Valid) {
 
+        Serial.print("MQ-2 Digital: ");
+        Serial.println(data.mq2Digital);
+
+        Serial.print("Gas Triggered: ");
+        Serial.println(
+            data.gasTriggered ? "TRUE" : "FALSE"
+        );
+    }
+
+    Serial.println("JSON Payload:");
+    Serial.println(payload);
+
+    Serial.println("Sending HTTPS POST request...");
 
     int httpCode = http.POST(payload);
 
@@ -258,7 +279,9 @@ void cloudManagerUpdate(const SensorData &data) {
         Serial.print("Server response: ");
         Serial.println(response);
 
-        Serial.println("Database record submitted successfully.");
+        Serial.println(
+            "Database record submitted successfully."
+        );
     }
 
     else if (httpCode > 0) {

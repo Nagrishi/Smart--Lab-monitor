@@ -1,12 +1,46 @@
 
+/* =========================================
+   SMART LAB MONITOR
+   Minimal Professional Industrial IoT UI
+========================================= */
+
 @import "tailwindcss";
+
+
+/* =========================================
+   1. GLOBAL STYLES
+========================================= */
 
 :root {
   font-family: Inter, "Segoe UI", sans-serif;
+
   color: #e5edf7;
   background: #080f1a;
+
   font-synthesis: none;
   text-rendering: optimizeLegibility;
+
+  --bg-main: #080f1a;
+  --bg-sidebar: #0b1421;
+  --bg-card: #101a29;
+  --bg-card-hover: #132033;
+  --bg-secondary: #0d1726;
+
+  --border: #263548;
+  --border-light: #334155;
+
+  --text-primary: #e5edf7;
+  --text-secondary: #94a3b8;
+  --text-muted: #718198;
+
+  --accent: #38bdf8;
+  --accent-soft: #142e43;
+
+  --success: #4ade80;
+  --danger: #f87171;
+  --warning: #facc15;
+
+  --radius: 12px;
 }
 
 * {
@@ -21,28 +55,64 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
-  background: #080f1a;
+  background: var(--bg-main);
 }
 
-button, a {
+button,
+a {
   font: inherit;
 }
+
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+::selection {
+  background: #164e63;
+  color: #ffffff;
+}
+
+
+/* =========================================
+   2. APP LAYOUT
+========================================= */
 
 .app-shell {
   min-height: 100vh;
 }
 
-/* SIDEBAR */
+.main-content {
+  margin-left: 250px;
+  padding: 36px 42px;
+  max-width: 1800px;
+  min-width: 0;
+}
+
+
+/* =========================================
+   3. SIDEBAR
+========================================= */
 
 .sidebar {
   width: 250px;
-  background: #0d1726;
-  border-right: 1px solid #1d2a3c;
+
+  background: var(--bg-sidebar);
+  border-right: 1px solid #1e293b;
+
   position: fixed;
   inset: 0 auto 0 0;
+
   display: flex;
   flex-direction: column;
-  padding: 28px 18px;
+
+  padding: 26px 18px;
+
   z-index: 10;
 }
 
@@ -50,17 +120,23 @@ button, a {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 55px;
+
+  margin-bottom: 45px;
 }
 
 .brand-icon {
-  width: 45px;
-  height: 45px;
+  width: 43px;
+  height: 43px;
+
   display: grid;
   place-items: center;
-  border-radius: 13px;
-  color: #38bdf8;
-  background: #142e43;
+
+  border-radius: 11px;
+
+  color: var(--accent);
+  background: #14283a;
+
+  flex-shrink: 0;
 }
 
 .brand h2 {
@@ -76,33 +152,45 @@ button, a {
 }
 
 .sidebar-section {
-  color: #718198;
+  color: var(--text-muted);
   font-size: 10px;
   letter-spacing: 1.5px;
+
   margin: 0 12px 15px;
 }
 
 .sidebar nav {
   display: grid;
-  gap: 9px;
+  gap: 8px;
 }
 
 .nav-item {
   display: flex;
   align-items: center;
   gap: 13px;
-  padding: 13px;
-  color: #91a2b8;
+
+  padding: 12px 13px;
+
+  color: var(--text-secondary);
   text-decoration: none;
-  border-radius: 9px;
+
+  border-radius: 8px;
+
   font-size: 13px;
-  transition: 0.2s;
+
+  transition:
+    background 0.2s ease,
+    color 0.2s ease;
 }
 
 .nav-item:hover,
 .nav-item.active {
-  color: #38bdf8;
-  background: #142e43;
+  color: var(--accent);
+  background: #14283a;
+}
+
+.nav-item svg {
+  flex-shrink: 0;
 }
 
 .sidebar-footer {
@@ -119,29 +207,34 @@ button, a {
   display: flex;
   align-items: center;
   gap: 9px;
+
   padding: 12px;
-  border: 1px solid #263548;
+
+  border: 1px solid var(--border);
   border-radius: 9px;
 }
 
-/* MAIN CONTENT */
 
-.main-content {
-  margin-left: 250px;
-  padding: 36px 42px;
-  max-width: 1800px;
-}
+/* =========================================
+   4. TOP HEADER
+========================================= */
 
 .topbar {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 20px;
+
   margin-bottom: 42px;
 }
 
+.topbar-heading {
+  min-width: 0;
+}
+
 .eyebrow {
-  color: #38bdf8;
+  color: var(--accent);
+
   font-size: 10px;
   letter-spacing: 2px;
   font-weight: 700;
@@ -149,7 +242,9 @@ button, a {
 
 .topbar h1 {
   font-size: clamp(24px, 3vw, 34px);
+
   margin: 10px 0;
+
   letter-spacing: -1px;
 }
 
@@ -158,51 +253,71 @@ button, a {
   color: #8291a5;
   font-size: 13px;
   margin: 0;
+  line-height: 1.6;
 }
 
 .connection-badge {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 11px 15px;
-  border-radius: 9px;
+
+  padding: 10px 14px;
+
+  border-radius: 8px;
+
   font-size: 11px;
   font-weight: 700;
+
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .connection-badge.connected {
-  color: #4ade80;
+  color: var(--success);
   background: #102d25;
   border: 1px solid #1c5940;
 }
 
 .connection-badge.disconnected {
-  color: #f87171;
+  color: var(--danger);
   background: #351d25;
   border: 1px solid #71313b;
 }
+
+
+/* =========================================
+   5. ERROR AND LOADING
+========================================= */
 
 .error-banner {
   display: flex;
   align-items: center;
   gap: 10px;
+
   padding: 14px;
+
   background: #351d25;
   color: #fca5a5;
+
   border: 1px solid #71313b;
   border-radius: 10px;
+
   margin-bottom: 25px;
+
   font-size: 13px;
+  overflow-wrap: anywhere;
 }
 
 .loading-message {
   display: flex;
   gap: 10px;
   align-items: center;
-  color: #38bdf8;
+
+  color: var(--accent);
   font-size: 13px;
+
   margin-bottom: 20px;
+  line-height: 1.6;
 }
 
 .spin {
@@ -210,10 +325,15 @@ button, a {
 }
 
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
-/* SECTIONS */
+
+/* =========================================
+   6. SECTIONS
+========================================= */
 
 section {
   margin-bottom: 38px;
@@ -224,28 +344,42 @@ section {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 15px;
+
   margin-bottom: 18px;
 }
 
 .section-heading h2 {
   font-size: 18px;
+  font-weight: 600;
+
   margin: 0 0 7px;
 }
 
 .section-label {
   padding: 7px 10px;
+
   border-radius: 6px;
-  color: #38bdf8;
-  background: #142e43;
+
+  color: var(--accent);
+  background: var(--accent-soft);
+
   font-size: 10px;
   font-weight: 700;
+
+  white-space: nowrap;
 }
 
-/* SENSOR CARDS */
+
+/* =========================================
+   7. SENSOR GRID
+========================================= */
 
 .sensor-grid {
   display: grid;
+
   grid-template-columns: repeat(2, minmax(0, 1fr));
+
   gap: 16px;
 }
 
@@ -253,25 +387,65 @@ section {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+
+/* =========================================
+   8. SENSOR CARDS
+========================================= */
+
 .sensor-card {
-  background: #111c2b;
-  border: 1px solid #263548;
-  border-radius: 13px;
-  padding: 21px;
+  appearance: none;
+  -webkit-appearance: none;
+
+  font: inherit;
+  color: inherit;
+  text-align: left;
+
+  width: 100%;
   min-width: 0;
-  transition: 0.2s;
+
+  position: relative;
+
+  background: var(--bg-card);
+
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+
+  padding: 21px;
+
+  cursor: pointer;
+
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease,
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
 }
 
-.sensor-card:hover,
-.chart-card:hover {
+.sensor-card:hover {
+  background: var(--bg-card-hover);
+
   border-color: #3b647e;
+
   transform: translateY(-2px);
+
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+}
+
+.sensor-card:active {
+  transform: scale(0.99);
+}
+
+.sensor-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 
 .card-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
+
   color: #a5b4c6;
   font-size: 13px;
 }
@@ -279,69 +453,130 @@ section {
 .icon-box {
   width: 37px;
   height: 37px;
+
   display: grid;
   place-items: center;
+
   border-radius: 10px;
+
+  flex-shrink: 0;
 }
 
-.cyan { color: #38bdf8; background: #142e43; }
-.blue { color: #60a5fa; background: #172b49; }
-.yellow { color: #facc15; background: #342d17; }
-.purple { color: #c084fc; background: #30203f; }
-.green { color: #4ade80; background: #143427; }
-.orange { color: #fb923c; background: #392718; }
+.cyan {
+  color: #38bdf8;
+  background: #142e43;
+}
+
+.blue {
+  color: #60a5fa;
+  background: #172b49;
+}
+
+.yellow {
+  color: #facc15;
+  background: #342d17;
+}
+
+.purple {
+  color: #c084fc;
+  background: #30203f;
+}
+
+.green {
+  color: #4ade80;
+  background: #143427;
+}
+
+.orange {
+  color: #fb923c;
+  background: #392718;
+}
 
 .sensor-reading {
   margin-top: 20px;
+
   font-size: clamp(23px, 2.5vw, 32px);
   font-weight: 700;
+
   letter-spacing: -1px;
+
   overflow-wrap: anywhere;
 }
 
 .sensor-reading span {
   font-size: 14px;
   font-weight: 400;
+
   color: #8291a5;
+
   margin-left: 5px;
 }
 
 .card-subtitle {
   color: #718198;
   font-size: 11px;
+
   margin-top: 10px;
 }
 
-/* SECURITY */
+.history-hint {
+  color: var(--accent);
+  font-size: 10px;
+
+  margin-top: 12px;
+
+  opacity: 0.65;
+
+  transition: opacity 0.2s ease;
+}
+
+.sensor-card:hover .history-hint,
+.sensor-card:focus-visible .history-hint {
+  opacity: 1;
+}
+
+
+/* =========================================
+   9. SECURITY MONITORING
+========================================= */
 
 .security-grid {
   display: grid;
+
   grid-template-columns: repeat(3, minmax(0, 1fr));
+
   gap: 15px;
 }
 
 .security-card {
-  background: #111c2b;
-  border: 1px solid #263548;
-  border-radius: 13px;
+  background: var(--bg-card);
+
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+
   padding: 19px;
+
   display: flex;
   align-items: center;
   gap: 12px;
+
   min-width: 0;
 }
 
 .security-icon {
   width: 42px;
   height: 42px;
+
   display: grid;
   place-items: center;
+
   flex-shrink: 0;
+
   border-radius: 10px;
 }
 
 .red-icon {
-  color: #f87171;
+  color: var(--danger);
   background: #3a2027;
 }
 
@@ -353,6 +588,7 @@ section {
 .security-card p {
   color: #a5b4c6;
   font-size: 11px;
+
   margin: 0 0 7px;
 }
 
@@ -370,20 +606,24 @@ section {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+
   padding: 6px 9px;
+
   border-radius: 20px;
+
   font-size: 9px !important;
   font-weight: 700;
+
   white-space: nowrap;
 }
 
 .status-pill.normal {
-  color: #4ade80;
+  color: var(--success);
   background: #143427;
 }
 
 .status-pill.danger {
-  color: #f87171;
+  color: var(--danger);
   background: #3a2027;
 }
 
@@ -395,65 +635,338 @@ section {
 .status-dot {
   width: 7px;
   height: 7px;
+
   display: inline-block;
+
   border-radius: 50%;
+
   background: currentColor;
+  flex-shrink: 0;
 }
 
 .status-dot.green {
-  color: #4ade80;
+  color: var(--success);
 }
 
 .status-dot.red {
-  color: #f87171;
+  color: var(--danger);
 }
 
-/* CHARTS */
+
+/* =========================================
+   10. CHARTS
+========================================= */
 
 .charts-grid {
   display: grid;
+
   grid-template-columns: repeat(2, minmax(0, 1fr));
+
   gap: 17px;
 }
 
 .chart-card {
-  background: #111c2b;
-  border: 1px solid #263548;
-  border-radius: 13px;
+  background: var(--bg-card);
+
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+
   padding: 21px;
+
   min-width: 0;
-  transition: 0.2s;
+
+  transition: border-color 0.2s ease;
+}
+
+.chart-card:hover {
+  border-color: #3b647e;
 }
 
 .chart-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  color: #38bdf8;
-  margin-bottom: 25px;
+
+  gap: 12px;
+
+  color: var(--accent);
+
+  margin-bottom: 22px;
 }
 
 .chart-heading h3 {
-  color: #e5edf7;
+  color: var(--text-primary);
+
   font-size: 14px;
+  font-weight: 600;
+
   margin: 0 0 6px;
 }
 
 .chart-heading p {
   color: #8291a5;
   font-size: 11px;
+
   margin: 0;
 }
 
-/* FOOTER */
 
-.dashboard-footer {
-  border-top: 1px solid #263548;
-  padding: 22px 0;
+/* =========================================
+   11. HISTORY VIEW NAVIGATION
+========================================= */
+
+.view-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  margin-bottom: 24px;
+}
+
+.back-button,
+.history-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  padding: 10px 14px;
+
+  border: 1px solid var(--border);
+  border-radius: 8px;
+
+  background: var(--bg-card);
+  color: #cbd5e1;
+
+  cursor: pointer;
+
+  transition:
+    border-color 0.2s ease,
+    color 0.2s ease,
+    background 0.2s ease;
+}
+
+.back-button:hover,
+.history-action:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--bg-card-hover);
+}
+
+
+/* =========================================
+   12. HISTORY PANEL
+========================================= */
+
+.history-panel {
+  display: grid;
+  gap: 20px;
+}
+
+.history-summary-grid {
+  display: grid;
+
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+
+  gap: 15px;
+}
+
+.history-summary-card {
+  padding: 20px;
+
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+
+  background: var(--bg-card);
+}
+
+.history-summary-card p {
+  color: #8291a5;
+  font-size: 12px;
+
+  margin: 0 0 12px;
+}
+
+.history-summary-card h3 {
+  color: var(--text-primary);
+
+  font-size: 25px;
+  font-weight: 600;
+
+  margin: 0;
+
+  overflow-wrap: anywhere;
+}
+
+.history-chart-card {
+  background: var(--bg-card);
+
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+
+  padding: 22px;
+
+  min-width: 0;
+}
+
+.history-toolbar {
   display: flex;
   justify-content: space-between;
+  align-items: center;
+
+  flex-wrap: wrap;
+  gap: 12px;
+
+  margin-bottom: 20px;
+}
+
+.history-range {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.history-range button {
+  background: var(--bg-secondary);
+
+  border: 1px solid var(--border);
+  color: #94a3b8;
+
+  border-radius: 7px;
+
+  padding: 8px 12px;
+
+  cursor: pointer;
+
+  transition: 0.2s ease;
+}
+
+.history-range button.active,
+.history-range button:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+
+/* =========================================
+   13. HISTORY TABLE
+========================================= */
+
+.history-table-wrapper {
+  overflow-x: auto;
+
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.history-table {
+  width: 100%;
+
+  border-collapse: collapse;
+
+  min-width: 520px;
+}
+
+.history-table th,
+.history-table td {
+  text-align: left;
+
+  padding: 13px 15px;
+
+  border-bottom: 1px solid var(--border);
+
+  font-size: 12px;
+}
+
+.history-table th {
+  background: var(--bg-secondary);
+
+  color: #8291a5;
+  font-weight: 600;
+}
+
+.history-table td {
+  color: #dbeafe;
+}
+
+.history-table tbody tr {
+  transition: background 0.15s ease;
+}
+
+.history-table tbody tr:hover {
+  background: #142033;
+}
+
+.history-table tr:last-child td {
+  border-bottom: none;
+}
+
+.history-empty {
+  text-align: center;
+
+  color: #8291a5;
+
+  padding: 35px 15px;
+
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+}
+
+
+/* =========================================
+   14. DEVICE INFORMATION
+========================================= */
+
+.device-overview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  gap: 15px;
+  flex-wrap: wrap;
+
+  background: var(--bg-card);
+
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+
+  padding: 16px 20px;
+
+  margin-bottom: 25px;
+}
+
+.device-overview p {
+  color: #8291a5;
+  font-size: 11px;
+
+  margin: 5px 0 0;
+}
+
+.device-online {
+  color: var(--success);
+}
+
+.device-offline {
+  color: var(--danger);
+}
+
+
+/* =========================================
+   15. FOOTER
+========================================= */
+
+.dashboard-footer {
+  border-top: 1px solid var(--border);
+
+  padding: 22px 0;
+
+  display: flex;
+  justify-content: space-between;
+
   flex-wrap: wrap;
   gap: 15px;
+
   color: #8291a5;
   font-size: 11px;
 }
@@ -464,9 +977,13 @@ section {
   gap: 8px;
 }
 
-/* RESPONSIVE */
+
+/* =========================================
+   16. RESPONSIVE - TABLET
+========================================= */
 
 @media (max-width: 1150px) {
+
   .sensor-grid.four-columns {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -474,13 +991,22 @@ section {
   .security-grid {
     grid-template-columns: 1fr;
   }
+
 }
 
+
+/* =========================================
+   17. RESPONSIVE - SMALL TABLETS
+========================================= */
+
 @media (max-width: 850px) {
+
   .sidebar {
     position: static;
+
     width: 100%;
     height: auto;
+
     padding: 15px 20px;
   }
 
@@ -495,11 +1021,16 @@ section {
 
   .sidebar nav {
     display: flex;
+
     overflow-x: auto;
+    gap: 7px;
+
+    padding-bottom: 5px;
   }
 
   .nav-item {
     white-space: nowrap;
+    flex-shrink: 0;
   }
 
   .main-content {
@@ -510,9 +1041,24 @@ section {
   .topbar {
     flex-direction: column;
   }
+
+  .history-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .history-toolbar {
+    align-items: flex-start;
+  }
+
 }
 
+
+/* =========================================
+   18. RESPONSIVE - MOBILE
+========================================= */
+
 @media (max-width: 600px) {
+
   .sensor-grid,
   .sensor-grid.four-columns,
   .charts-grid {
@@ -527,6 +1073,14 @@ section {
     font-size: 25px;
   }
 
+  .connection-badge {
+    align-self: flex-start;
+  }
+
+  .section-heading {
+    align-items: flex-start;
+  }
+
   .security-card {
     flex-wrap: wrap;
   }
@@ -534,4 +1088,226 @@ section {
   .dashboard-footer {
     flex-direction: column;
   }
+
+  .history-summary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .history-chart-card {
+    padding: 14px;
+  }
+
+  .view-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .history-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .history-range {
+    width: 100%;
+  }
+
+  .history-range button {
+    flex: 1;
+  }
+
+  .history-table th,
+  .history-table td {
+    padding: 11px;
+  }
+
+}
+
+
+/* =========================================
+   19. REDUCED MOTION ACCESSIBILITY
+========================================= */
+
+@media (prefers-reduced-motion: reduce) {
+
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+}
+/* =========================================
+   20. DASHBOARD OVERVIEW ENHANCEMENT
+========================================= */
+
+.overview-status-section {
+  margin-bottom: 38px;
+  padding: 25px;
+  background:
+    radial-gradient(
+      circle at 90% 0%,
+      rgba(56, 189, 248, 0.08),
+      transparent 35%
+    ),
+    linear-gradient(
+      135deg,
+      #101d2d,
+      #0d1726
+    );
+
+  border: 1px solid #263b50;
+  border-radius: 16px;
+  position: relative;
+  overflow: hidden;
+}
+
+.overview-welcome {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+  margin-bottom: 25px;
+}
+
+.overview-welcome h2 {
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.6px;
+  margin: 8px 0;
+  color: #f1f5f9;
+}
+
+.overview-welcome > div:first-child > p:last-child {
+  color: #94a3b8;
+  font-size: 12px;
+  line-height: 1.7;
+  margin: 0;
+  max-width: 500px;
+}
+
+.overview-live-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 12px;
+  background: rgba(20, 52, 39, 0.7);
+  border: 1px solid #245b42;
+  border-radius: 8px;
+  color: #4ade80;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.overview-status-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 13px;
+}
+
+.overview-status-card {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+  padding: 16px;
+  background: rgba(16, 26, 41, 0.85);
+  border: 1px solid #263548;
+  border-radius: 11px;
+  transition:
+    transform 0.2s ease,
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+
+.overview-status-card:hover {
+  transform: translateY(-3px);
+  background: #132033;
+  border-color: #3b647e;
+}
+
+.overview-status-icon {
+  width: 43px;
+  height: 43px;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  flex-shrink: 0;
+}
+
+.overview-status-content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 5px;
+}
+
+.overview-status-content > span {
+  color: #94a3b8;
+  font-size: 11px;
+}
+
+.overview-status-content strong {
+  font-size: 15px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.overview-status-content small {
+  color: #718198;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.overview-good {
+  color: #4ade80;
+}
+
+.overview-bad {
+  color: #f87171;
+}
+
+.overview-neutral {
+  color: #facc15;
+}
+
+
+/* =========================================
+   21. OVERVIEW RESPONSIVE
+========================================= */
+
+@media (max-width: 850px) {
+
+  .overview-status-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+}
+
+@media (max-width: 600px) {
+
+  .overview-status-section {
+    padding: 17px;
+  }
+
+  .overview-welcome {
+    flex-direction: column;
+    gap: 15px;
+  }
+
+  .overview-welcome h2 {
+    font-size: 19px;
+  }
+
+  .overview-status-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .overview-status-card {
+    padding: 14px;
+  }
+
 }
